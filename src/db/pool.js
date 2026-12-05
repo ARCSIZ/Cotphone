@@ -11,17 +11,10 @@ const path = require('path');
 // чтобы такого разъезжания типов не было ни в одном роуте.
 types.setTypeParser(20, (val) => (val === null ? null : parseInt(val, 10)));
 
-// CA-сертификат Postgres (self-signed "Project CA"). Берём из переменной окружения
-// DATABASE_CA (PEM целиком, \n можно писать как есть или как литерал "\\n"),
-// а если её нет — из файла src/db/ca.pem рядом с этим модулем.
+// Supabase: шифрование включается через sslmode=require в DATABASE_URL.
+// Для проверки сертификата можно отдельно передать DATABASE_CA.
 function loadCa() {
-  if (process.env.DATABASE_CA) {
-    return process.env.DATABASE_CA.replace(/\\n/g, '\n');
-  }
-  const caPath = path.join(__dirname, 'ca.pem');
-  if (fs.existsSync(caPath)) {
-    return fs.readFileSync(caPath, 'utf8');
-  }
+  if (process.env.DATABASE_CA) return process.env.DATABASE_CA.replace(/\\n/g, '\n');
   return null;
 }
 
