@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0B0B0C">
+<title>USA.gov — Реестр персонажей</title>
+<style>
+
+:root{
+  --bg:#0B0B0C;
+  --surface:#141415;
+  --surface-2:#1C1C1E;
+  --line: rgba(255,255,255,0.10);
+  --line-strong: rgba(255,255,255,0.22);
+  --white:#FFFFFF;
+  --text-dim: rgba(255,255,255,0.58);
+  --text-faint: rgba(255,255,255,0.38);
+  --accent:#FFFFFF;
+  --green:#4EE18C;
+  --amber:#FFB43C;
+
+  --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --mono: 'SF Mono', 'Courier New', monospace;
+}
+
+*{ margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; user-select:none; }
+html,body{ height:100%; background:#0B0B0C; }
+
+::-webkit-scrollbar{ width:0; height:0; display:none; }
+*{ scrollbar-width:none; -ms-overflow-style:none; }
+
+body{
+  font-family:var(--sans);
+  background:var(--bg);
+  color:var(--white);
+  overflow-x:hidden;
+  min-height:100vh;
+}
+
+.nav{
+  position:sticky; top:0; z-index:50;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:16px 20px;
+  background:rgba(11,11,12,0.86);
+  backdrop-filter: blur(16px);
+  border-bottom:1px solid var(--line);
+}
+.nav-brand{ display:flex; align-items:center; gap:9px; cursor:pointer; margin-left:46px; }
+.nav-brand:active{ transform:scale(0.97); }
+.nav-logo{
+  width:34px; height:34px; border-radius:50%; flex-shrink:0; position:relative;
+  overflow:hidden; background:#000;
+}
+.nav-logo img{ width:100%; height:100%; object-fit:cover; display:block; }
+.nav-name{ font-size:13px; font-weight:800; letter-spacing:-0.01em; line-height:1.1; }
+.nav-name small{ display:block; font-weight:500; font-size:9px; color:var(--text-faint); letter-spacing:0.06em; text-transform:uppercase; margin-top:1px; }
+.nav-pill{
+  height:34px; padding:0 16px; border-radius:100px; background:var(--white); color:#0B0B0C;
+  border:none; font-size:12.5px; font-weight:700; display:flex; align-items:center; gap:6px; cursor:pointer;
+}
+.nav-pill:active{ transform:scale(0.96); }
+.status-dot{ width:7px; height:7px; border-radius:50%; background:#0B0B0C; flex-shrink:0; position:relative; }
+.status-dot::after{ content:''; position:absolute; inset:-3px; border-radius:50%; background:var(--green); opacity:0.35; animation:pulse 1.8s ease-in-out infinite; }
+.status-dot{ background:var(--green); }
+@keyframes pulse{ 0%,100%{transform:scale(1);opacity:0.35;} 50%{transform:scale(1.6);opacity:0;} }
+
+.progress-rail{ height:2px; background:var(--line); }
+.progress-fill{ height:100%; width:0%; background:var(--white); transition:width 0.45s cubic-bezier(.4,0,.2,1); }
+
+.screen{ display:none; }
+.screen.active{ display:block; animation: fadeUp 0.4s cubic-bezier(.16,1,.3,1); }
+@keyframes fadeUp{ from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);} }
+
+.hero{ padding:40px 20px 8px; position:relative; overflow:hidden; }
+.hero-grid{ display:flex; flex-direction:column; gap:26px; position:relative; z-index:2; }
+.hero-title{
+  font-size:38px; font-weight:800; line-height:1.04; letter-spacing:-0.02em;
+}
+.hero-desc{ font-size:14.5px; color:var(--text-dim); line-height:1.55; max-width:42ch; }
+.hero-actions{ display:flex; gap:10px; flex-wrap:wrap; }
+.btn-pill{
+  height:48px; padding:0 20px; border-radius:100px; font-size:14px; font-weight:700;
+  display:flex; align-items:center; gap:8px; cursor:pointer; border:1.5px solid transparent;
+}
+.btn-pill.solid{ background:var(--white); color:#0B0B0C; }
+.btn-pill.outline{ background:transparent; color:var(--white); border-color:var(--line-strong); }
+.btn-pill:active{ transform:scale(0.97); }
+
+.stats-strip{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:30px; }
+.stat-card{ background:var(--surface); border:1.5px solid var(--line); border-radius:16px; padding:16px 14px; }
+.stat-num{ font-size:21px; font-weight:800; letter-spacing:-0.01em; }
+.stat-num .unit{ font-size:12px; font-weight:600; color:var(--text-faint); margin-left:2px; }
+.stat-label{ font-size:11px; color:var(--text-dim); margin-top:4px; line-height:1.4; }
+
+.info-block{ margin-top:34px; }
+.info-block-title{ font-size:12px; font-weight:700; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.07em; margin-bottom:14px; }
+.req-list{ display:flex; flex-direction:column; gap:10px; }
+.req-row{ display:flex; align-items:flex-start; gap:12px; background:var(--surface); border:1.5px solid var(--line); border-radius:16px; padding:14px 16px; }
+.req-icon{ width:34px; height:34px; border-radius:10px; background:var(--surface-2); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.req-icon svg{ width:16px; height:16px; }
+.req-text b{ display:block; font-size:14px; font-weight:700; }
+.req-text span{ display:block; font-size:12.5px; color:var(--text-dim); margin-top:2px; line-height:1.4; }
+
+.step-row{ display:flex; align-items:flex-start; gap:14px; padding:14px 0; position:relative; }
+.step-row:not(:last-child)::after{ content:''; position:absolute; left:16px; top:44px; bottom:-2px; width:1.5px; background:var(--line); }
+.step-num{ width:32px; height:32px; border-radius:50%; background:var(--surface); border:1.5px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:12.5px; font-weight:800; flex-shrink:0; z-index:1; }
+.step-text b{ display:block; font-size:14px; font-weight:700; }
+.step-text span{ display:block; font-size:12.5px; color:var(--text-dim); margin-top:2px; line-height:1.4; }
+
+.notice-card{
+  margin-top:30px; background:var(--surface); border:1.5px solid var(--line); border-radius:18px;
+  padding:18px; display:flex; gap:12px; align-items:flex-start;
+}
+.notice-icon{ width:34px; height:34px; border-radius:10px; background:rgba(78,225,140,0.12); display:flex; align-items:center; justify-content:center; flex-shrink:0; color:var(--green); }
+.notice-text b{ display:block; font-size:13.5px; font-weight:700; }
+.notice-text span{ display:block; font-size:12px; color:var(--text-dim); margin-top:3px; line-height:1.45; }
+
+.profile-hero{ display:flex; flex-direction:column; align-items:center; text-align:center; padding-top:6px; }
+.profile-avatar{
+  width:84px; height:84px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(155deg,#3A3A3C 0%,#0B0B0C 100%); border:1.5px solid var(--line-strong);
+  font-size:30px; font-weight:800; letter-spacing:-0.02em; position:relative; flex-shrink:0;
+}
+.profile-avatar::after{
+  content:''; position:absolute; bottom:2px; right:2px; width:16px; height:16px; border-radius:50%;
+  background:var(--green); border:2.5px solid var(--bg);
+}
+.profile-name{ font-size:24px; font-weight:800; margin-top:16px; letter-spacing:-0.01em; }
+.profile-sub{ font-size:13px; color:var(--text-dim); margin-top:4px; }
+.profile-badge{
+  display:inline-flex; align-items:center; gap:6px; margin-top:12px; padding:6px 14px;
+  background:rgba(78,225,140,0.1); border:1px solid rgba(78,225,140,0.3); border-radius:100px;
+  font-size:11.5px; font-weight:700; color:var(--green);
+}
+.profile-badge svg{ width:12px; height:12px; }
+.profile-badge.pending{ background:rgba(255,180,60,0.1); border-color:rgba(255,180,60,0.3); color:#FFB43C; }
+.profile-badge.rejected{ background:rgba(255,75,75,0.1); border-color:rgba(255,75,75,0.3); color:#FF6B6B; }
+
+.profile-stats{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:26px; }
+.pstat-card{ background:var(--surface); border:1.5px solid var(--line); border-radius:16px; padding:14px 12px; text-align:center; }
+.pstat-num{ font-size:16.5px; font-weight:800; letter-spacing:-0.01em; }
+.pstat-label{ font-size:10.5px; color:var(--text-faint); margin-top:3px; text-transform:uppercase; letter-spacing:0.04em; }
+
+.profile-section{ margin-top:28px; }
+.profile-section-title{ font-size:12px; font-weight:700; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.07em; margin-bottom:12px; }
+.profile-bio-card{ background:var(--surface); border:1.5px solid var(--line); border-radius:18px; padding:18px; font-size:14px; line-height:1.6; color:var(--text-dim); white-space:pre-wrap; }
+.profile-detail-grid{ display:flex; flex-direction:column; gap:8px; }
+.profile-detail-row{ display:flex; justify-content:space-between; align-items:center; gap:12px; background:var(--surface); border:1.5px solid var(--line); border-radius:14px; padding:13px 16px; }
+.profile-detail-k{ font-size:12.5px; color:var(--text-faint); }
+.profile-detail-v{ font-size:13.5px; font-weight:700; text-align:right; }
+
+.profile-actions{ margin-top:30px; display:flex; gap:10px; }
+.profile-actions .btn-pill{ flex:1; justify-content:center; }
+
+.id-card{
+  position:relative; border-radius:20px; padding:20px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0) 55%),
+    linear-gradient(155deg, #1B1B1D 0%, #0B0B0C 65%);
+  border:1.5px solid var(--line-strong);
+  box-shadow:0 20px 40px -20px rgba(0,0,0,0.6);
+  overflow:hidden;
+}
+.id-card::before{
+  content:''; position:absolute; top:-40%; right:-30%; width:70%; height:180%;
+  background:linear-gradient(115deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0) 40%);
+  transform:rotate(12deg); pointer-events:none;
+}
+.id-card-top{ display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.id-card-brand{ display:flex; align-items:center; gap:10px; }
+.id-card-seal{
+  width:30px; height:30px; border-radius:8px; background:var(--white); flex-shrink:0;
+  display:flex; align-items:center; justify-content:center;
+}
+.id-card-brand-text{ display:flex; flex-direction:column; line-height:1.3; }
+.id-card-brand-text b{ font-size:10.5px; font-weight:800; letter-spacing:0.03em; }
+.id-card-brand-text span{ font-size:9.5px; color:var(--text-faint); margin-top:1px; }
+.id-card-badge{
+  font-size:9.5px; font-weight:800; letter-spacing:0.06em; color:var(--green);
+  background:rgba(78,225,140,0.12); border:1px solid rgba(78,225,140,0.3); border-radius:100px; padding:4px 10px; flex-shrink:0;
+}
+.id-card-badge.pending{ color:var(--amber, #FFB43C); background:rgba(255,180,60,0.12); border-color:rgba(255,180,60,0.3); }
+.id-card-badge.rejected{ color:#FF6B6B; background:rgba(255,75,75,0.12); border-color:rgba(255,75,75,0.3); }
+
+.id-card-body{ display:flex; gap:16px; margin-top:20px; align-items:flex-start; }
+.id-card-photo{
+  width:78px; height:94px; border-radius:10px; background:var(--surface-2); border:1.5px solid var(--line-strong);
+  flex-shrink:0; overflow:hidden; display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:800;
+}
+.id-card-photo img{ width:100%; height:100%; object-fit:cover; }
+.id-card-fields{ flex:1; min-width:0; display:flex; flex-direction:column; gap:7px; padding-top:2px; }
+.id-card-name{ font-size:17px; font-weight:800; letter-spacing:-0.01em; margin-bottom:3px; line-height:1.2; }
+.id-card-row{ display:flex; justify-content:space-between; gap:8px; font-size:11px; }
+.id-card-row span{ color:var(--text-faint); flex-shrink:0; }
+.id-card-row b{ font-weight:700; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.id-card-bottom{
+  display:flex; align-items:flex-end; justify-content:space-between; margin-top:20px; padding-top:16px;
+  border-top:1px dashed var(--line);
+}
+.id-card-num{ display:flex; flex-direction:column; gap:2px; }
+.id-card-num span{ font-size:8.5px; color:var(--text-faint); letter-spacing:0.06em; }
+.id-card-num b{ font-family:var(--mono); font-size:13px; font-weight:700; letter-spacing:0.02em; }
+.id-card-barcode{ color:rgba(255,255,255,0.55); }
+
+.id-card-status-note{
+  text-align:center; margin-top:14px; font-size:12px; font-weight:700; color:var(--amber, #FFB43C);
+}
+.id-card-status-note.approved{ color:var(--green); }
+.id-card-status-note.rejected{ color:#FF6B6B; }
+
+.section-pad{ padding:28px 20px 8px; }
+.section-label{
+  font-size:11px; font-weight:700; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:10px;
+}
+.step-eyebrow{ font-family:var(--sans); font-size:12px; font-weight:600; color:var(--text-faint); margin-bottom:8px; letter-spacing:0.01em; }
+.step-title{ font-size:24px; font-weight:800; line-height:1.2; letter-spacing:-0.01em; margin-bottom:6px; }
+.step-hint{ font-size:13.5px; color:var(--text-dim); line-height:1.5; margin-bottom:18px; max-width:48ch; }
+.step-hint b{ color:var(--white); font-weight:700; }
+
+.search-input-wrap{
+  display:flex; align-items:center; gap:10px;
+  background:var(--surface); border:1.5px solid var(--line); border-radius:100px;
+  padding:6px 8px 6px 20px;
+  transition:border-color 0.15s ease;
+}
+.search-input-wrap:focus-within{ border-color:var(--line-strong); }
+.search-input-wrap input{
+  flex:1; background:transparent; border:none; outline:none; color:var(--white);
+  font-family:var(--sans); font-size:16px; padding:10px 0;
+}
+.search-input-wrap input::placeholder{ color:var(--text-faint); }
+.search-go{
+  width:38px; height:38px; border-radius:50%; background:var(--white); color:#0B0B0C;
+  display:flex; align-items:center; justify-content:center; flex-shrink:0; border:none; cursor:pointer;
+}
+.search-go:disabled{ opacity:0.3; }
+
+textarea.field-box{
+  width:100%; background:var(--surface); border:1.5px solid var(--line); border-radius:20px;
+  color:var(--white); font-family:var(--sans); font-size:15px; padding:16px 18px; min-height:150px;
+  outline:none; resize:none; line-height:1.55; transition:border-color 0.15s ease;
+}
+textarea.field-box:focus{ border-color:var(--line-strong); }
+textarea.field-box.small{ min-height:100px; }
+
+.word-count{ font-family:var(--mono); font-size:11px; color:var(--text-faint); margin-top:8px; text-align:right; }
+.word-count.ok{ color:var(--green); }
+
+.date-picker-wrap{ position:relative; }
+.date-display{
+  width:100%; display:flex; align-items:center; gap:12px;
+  background:var(--surface); border:1.5px solid var(--line); border-radius:16px;
+  padding:16px 18px; color:var(--text-faint); font-family:var(--sans); font-size:16px; font-weight:600;
+  cursor:pointer; transition:border-color 0.15s ease, color 0.15s ease;
+}
+.date-display svg{ flex-shrink:0; color:var(--text-faint); }
+.date-display.filled{ color:var(--white); }
+.date-display.filled svg{ color:var(--white); }
+.date-display:active{ border-color:var(--line-strong); }
+.date-picker-wrap input[type="date"]{
+  position:absolute; inset:0; width:100%; height:100%; opacity:0; border:none; padding:0; margin:0;
+  cursor:pointer; -webkit-appearance:none;
+  
+  pointer-events:none;
+}
+.date-age{ margin-top:8px; font-size:12.5px; color:var(--text-dim); min-height:16px; }
+
+.photo-upload-wrap{ display:flex; flex-direction:column; align-items:center; text-align:center; padding:8px 0; }
+.photo-preview{
+  width:120px; height:120px; border-radius:50%; background:var(--surface); border:1.5px dashed var(--line-strong);
+  display:flex; align-items:center; justify-content:center; color:var(--text-faint); overflow:hidden; flex-shrink:0;
+}
+.photo-preview.filled{ border-style:solid; border-color:var(--line-strong); }
+.photo-preview img{ width:100%; height:100%; object-fit:cover; }
+.photo-upload-actions{ display:flex; flex-direction:column; align-items:center; gap:10px; margin-top:18px; }
+.photo-upload-btn{ display:inline-flex; }
+.photo-remove-btn{ font-size:12.5px; color:var(--text-faint); font-weight:600; text-decoration:underline; text-underline-offset:2px; }
+.photo-hint-note{ font-size:11.5px; color:var(--text-faint); margin-top:14px; }
+
+.tile-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.tile-grid.stack{ grid-template-columns:1fr; }
+.choice-tile{
+  background:var(--surface); border:1.5px solid var(--line); border-radius:18px;
+  padding:18px 16px; text-align:left; cursor:pointer; color:var(--white);
+  display:flex; flex-direction:column; gap:10px; transition:background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+.choice-tile:active{ transform:scale(0.98); }
+.choice-tile.selected{ background:var(--white); color:#0B0B0C; border-color:var(--white); }
+.tile-icon{
+  width:38px; height:38px; border-radius:11px; background:var(--surface-2);
+  display:flex; align-items:center; justify-content:center; flex-shrink:0;
+}
+.choice-tile.selected .tile-icon{ background:rgba(11,11,12,0.08); }
+.tile-icon svg{ width:18px; height:18px; }
+.tile-label{ font-size:15px; font-weight:700; }
+.tile-sub{ font-size:11.5px; color:var(--text-dim); }
+.choice-tile.selected .tile-sub{ color:rgba(11,11,12,0.6); }
+
+.nav-bar{
+  position:fixed; bottom:0; left:0; right:0; z-index:50;
+  background:rgba(11,11,12,0.92); backdrop-filter: blur(16px);
+  border-top:1px solid var(--line);
+  padding:14px 20px calc(14px + env(safe-area-inset-bottom));
+  display:flex; align-items:center; gap:10px;
+}
+.nb-btn{
+  height:50px; border-radius:100px; border:1.5px solid var(--line-strong); background:transparent;
+  color:var(--white); font-family:var(--sans); font-weight:700; font-size:14.5px; cursor:pointer;
+  display:flex; align-items:center; justify-content:center; gap:6px;
+}
+.nb-btn:active{ transform:scale(0.98); }
+.nb-btn.ghost{ flex:0 0 50px; }
+.nb-btn.primary{ flex:1; background:var(--white); color:#0B0B0C; border-color:var(--white); }
+.nb-btn.primary:disabled{ opacity:0.28; pointer-events:none; }
+
+.review-list{ display:flex; flex-direction:column; gap:10px; }
+.review-card{
+  background:var(--surface); border:1.5px solid var(--line); border-radius:16px; padding:14px 16px;
+  cursor:pointer; display:flex; flex-direction:column; gap:4px;
+}
+.review-card:active{ opacity:0.75; }
+.review-k{ display:flex; justify-content:space-between; align-items:center; font-size:10.5px; font-weight:700; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.06em; }
+.review-edit{ color:var(--text-dim); font-weight:600; text-transform:none; letter-spacing:0; }
+.review-v{ font-size:14.5px; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
+.review-v.empty{ color:var(--text-faint); font-style:italic; }
+
+.cta-block{
+  margin-top:20px; background:var(--surface); border-radius:20px; padding:22px 20px;
+  display:flex; align-items:center; justify-content:space-between; gap:14px; border:1px solid var(--line);
+}
+.cta-text b{ display:block; font-size:16px; font-weight:800; }
+.cta-text span{ display:block; font-size:12.5px; color:var(--text-dim); margin-top:4px; }
+
+.done-wrap{ padding:44px 20px 40px; text-align:center; display:flex; flex-direction:column; align-items:center; }
+.done-title{ font-size:26px; font-weight:800; margin-top:8px; letter-spacing:-0.01em; animation: popIn 0.4s cubic-bezier(.2,1.4,.4,1) forwards; }
+.pending-icon{
+  width:64px; height:64px; border-radius:50%; background:rgba(255,180,60,0.12); border:1.5px solid rgba(255,180,60,0.3);
+  color:#FFB43C; display:flex; align-items:center; justify-content:center;
+}
+@keyframes popIn{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:translateY(0); } }
+.done-desc{ font-size:14px; color:var(--text-dim); margin-top:8px; max-width:38ch; line-height:1.55; }
+.done-ref{
+  margin-top:22px; background:var(--surface); border:1px solid var(--line); border-radius:14px;
+  padding:14px 20px; font-family:var(--mono); font-size:12.5px; color:var(--text-dim);
+}
+.done-ref b{ color:var(--white); }
+.done-actions{ margin-top:26px; display:flex; gap:10px; width:100%; }
+.done-actions .btn-pill{ flex:1; justify-content:center; }
+
+.toast{
+  position:fixed; left:50%; bottom:96px; transform:translateX(-50%) translateY(16px);
+  background:var(--white); color:#0B0B0C; font-size:13px; font-weight:700;
+  padding:12px 18px; border-radius:100px; z-index:80; opacity:0; pointer-events:none;
+  transition:opacity 0.22s ease, transform 0.22s ease; white-space:nowrap;
+}
+.toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+@media (max-width:380px){
+  .hero-title{ font-size:32px; }
+  .step-title{ font-size:21px; }
+}
+@media (prefers-reduced-motion: reduce){
+  *{ animation-duration:0.01ms !important; transition-duration:0.01ms !important; }
+}
+button:focus-visible{ outline:2px solid var(--white); outline-offset:2px; }
+input, textarea, select{ outline:none; }
+input:focus, textarea:focus, select:focus{ outline:none; box-shadow:none; }
+
+.nav{ position:relative; }
+.nav-menu-btn{
+  position:absolute; left:18px; top:50%; transform:translateY(-50%);
+  width:38px; height:38px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:5px; background:transparent; border:none; cursor:pointer; z-index:60; -webkit-tap-highlight-color:transparent;
+}
+.nav-menu-btn span{ display:block; width:19px; height:2px; border-radius:2px; background:var(--white); transition:transform 0.24s cubic-bezier(.4,0,.2,1), opacity 0.18s ease; }
+.nav-menu-btn.open span:nth-child(1){ transform:translateY(7px) rotate(45deg); }
+.nav-menu-btn.open span:nth-child(2){ opacity:0; }
+.nav-menu-btn.open span:nth-child(3){ transform:translateY(-7px) rotate(-45deg); }
+
+.char-menu-overlay{
+  position:fixed; inset:0; background:rgba(0,0,0,0.55); backdrop-filter:blur(2px);
+  z-index:90; opacity:0; pointer-events:none; transition:opacity 0.22s ease;
+}
+.char-menu-overlay.open{ opacity:1; pointer-events:auto; }
+
+.char-menu-panel{
+  position:fixed; top:0; left:0; bottom:0; width:min(340px, 84vw);
+  background:var(--surface); border-right:1px solid var(--line);
+  z-index:95; transform:translateX(-100%); transition:transform 0.28s cubic-bezier(.4,0,.2,1);
+  display:flex; flex-direction:column; padding:22px 16px; overflow-y:auto;
+}
+.char-menu-panel.open{ transform:translateX(0); }
+
+.char-menu-header{ display:flex; align-items:center; justify-content:space-between; padding:4px 6px 18px; }
+.char-menu-title{ font-family:var(--sans); font-size:13px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:var(--text-faint); }
+.char-menu-close{ width:30px; height:30px; border-radius:50%; background:var(--surface-2); border:none; display:flex; align-items:center; justify-content:center; color:var(--text-dim); cursor:pointer; }
+
+.char-slot-list{ display:flex; flex-direction:column; gap:10px; margin-bottom:8px; }
+.char-slot-card{
+  display:flex; align-items:center; gap:12px; padding:13px 14px; border-radius:16px;
+  background:var(--surface-2); border:1.5px solid var(--line); cursor:pointer;
+  transition:border-color 0.15s ease, background 0.15s ease; text-align:left; width:100%;
+}
+.char-slot-card:active{ background:#232326; }
+.char-slot-card.active{ border-color:var(--line-strong); background:#202023; }
+.char-slot-photo{
+  width:42px; height:42px; border-radius:50%; background:var(--surface); flex-shrink:0;
+  display:flex; align-items:center; justify-content:center; overflow:hidden; font-size:14px; font-weight:800; color:var(--text-faint);
+}
+.char-slot-photo img{ width:100%; height:100%; object-fit:cover; }
+.char-slot-info{ flex:1; min-width:0; }
+.char-slot-name{ font-family:var(--sans); font-size:14.5px; font-weight:700; color:var(--white); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.char-slot-status{ font-family:var(--mono); font-size:11px; margin-top:2px; color:var(--text-faint); }
+.char-slot-status.approved{ color:var(--green); }
+.char-slot-status.pending{ color:#E8B93B; }
+.char-slot-status.rejected{ color:#E6584F; }
+.char-slot-chevron{ color:var(--text-faint); flex-shrink:0; }
+
+.char-slot-empty{
+  display:flex; align-items:center; gap:12px; padding:13px 14px; border-radius:16px;
+  background:transparent; border:1.5px dashed var(--line-strong); cursor:pointer; width:100%; text-align:left;
+  color:var(--text-faint); transition:border-color 0.15s ease, color 0.15s ease;
+}
+.char-slot-empty:active{ border-color:var(--white); color:var(--white); }
+.char-slot-empty .char-slot-photo{ background:transparent; border:1.5px dashed var(--line-strong); color:var(--text-faint); }
+.char-slot-empty-text{ font-family:var(--sans); font-size:13.5px; font-weight:700; }
+
+.char-menu-footer{ margin-top:auto; padding-top:18px; border-top:1px solid var(--line); font-family:var(--mono); font-size:10.5px; color:var(--text-faint); text-align:center; }
+
+.fx-wrap{ padding:26px 20px 48px; }
+.fx-topbar{ display:flex; align-items:center; gap:12px; }
+.fx-back{
+  width:38px; height:38px; border-radius:50%; background:var(--surface);
+  border:1.5px solid var(--line); display:flex; align-items:center; justify-content:center;
+  color:var(--white); cursor:pointer; flex-shrink:0;
+}
+.fx-back:active{ transform:scale(0.94); }
+.fx-title{ font-size:24px; font-weight:800; letter-spacing:-0.02em; }
+.fx-section{ margin-top:28px; }
+.fx-section-title{ font-size:12px; font-weight:700; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.07em; margin-bottom:12px; }
+.fx-loading{ margin-top:40px; text-align:center; font-size:13.5px; color:var(--text-dim); }
+
+.fx-invite-card{
+  background:var(--surface); border:1.5px solid rgba(78,225,140,0.35); border-radius:18px;
+  padding:16px; margin-bottom:10px;
+}
+.fx-invite-top{ display:flex; align-items:center; gap:12px; }
+.fx-avatar{
+  width:46px; height:46px; border-radius:50%; background:linear-gradient(155deg,#3A3A3C 0%,#0B0B0C 100%);
+  border:1.5px solid var(--line-strong); flex-shrink:0; overflow:hidden;
+  display:flex; align-items:center; justify-content:center; font-size:16px; font-weight:800; color:var(--text-faint);
+}
+.fx-avatar img{ width:100%; height:100%; object-fit:cover; }
+.fx-name{ font-size:15px; font-weight:800; }
+.fx-sub{ font-size:12px; color:var(--text-dim); margin-top:2px; line-height:1.45; }
+.fx-invite-actions{ display:flex; gap:8px; margin-top:14px; }
+.fx-btn{
+  height:42px; padding:0 18px; border-radius:100px; font-size:13.5px; font-weight:700;
+  display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; border:none; flex:1;
+}
+.fx-btn.solid{ background:var(--white); color:#0B0B0C; }
+.fx-btn.outline{ background:transparent; color:var(--white); border:1.5px solid var(--line-strong); }
+.fx-btn.danger{ background:rgba(255,75,75,0.1); color:#FF6B6B; border:1.5px solid rgba(255,75,75,0.3); }
+.fx-btn.small{ flex:0 0 auto; height:36px; padding:0 14px; font-size:12.5px; }
+.fx-btn:active{ transform:scale(0.97); }
+.fx-btn:disabled{ opacity:0.35; pointer-events:none; }
+
+.fx-hero-card{
+  position:relative; border-radius:20px; padding:20px; overflow:hidden;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0) 55%),
+    linear-gradient(155deg, #1B1B1D 0%, #0B0B0C 65%);
+  border:1.5px solid var(--line-strong);
+}
+.fx-hero-top{ display:flex; align-items:center; gap:14px; }
+.fx-hero-avatar{ width:58px; height:58px; border-radius:50%; }
+.fx-hero-name{ font-size:19px; font-weight:800; letter-spacing:-0.01em; }
+.fx-hero-tag{ display:inline-block; margin-top:4px; padding:3px 10px; border-radius:100px; font-size:10px; font-weight:800; letter-spacing:0.05em; text-transform:uppercase; background:rgba(78,225,140,0.12); color:var(--green); border:1px solid rgba(78,225,140,0.3); }
+.fx-desc{ font-size:13px; color:var(--text-dim); line-height:1.55; margin-top:14px; white-space:pre-wrap; word-break:break-word; }
+
+.fx-balance-card{ background:var(--surface); border:1.5px solid var(--line); border-radius:18px; padding:18px; margin-top:14px; }
+.fx-balance-num{ font-size:30px; font-weight:800; letter-spacing:-0.02em; }
+.fx-balance-label{ font-size:11px; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:4px; }
+.fx-money-form{ display:flex; gap:8px; margin-top:14px; }
+.fx-money-form input{
+  flex:1; min-width:0; background:var(--surface-2); border:1.5px solid var(--line); border-radius:12px;
+  padding:11px 14px; font-size:14px; color:var(--white); outline:none;
+}
+.fx-money-form input:focus{ border-color:var(--line-strong); }
+
+.fx-member-row{
+  background:var(--surface); border:1.5px solid var(--line); border-radius:16px;
+  padding:14px 16px; margin-bottom:8px;
+}
+.fx-member-top{ display:flex; align-items:center; gap:12px; }
+.fx-member-info{ flex:1; min-width:0; }
+.fx-member-name{ font-size:14.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.fx-member-meta{ font-size:11.5px; color:var(--text-faint); margin-top:2px; }
+.fx-role-chip{
+  font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; flex-shrink:0;
+  padding:4px 10px; border-radius:100px; background:var(--surface-2); color:var(--text-dim); border:1px solid var(--line);
+}
+.fx-role-chip.owner{ background:rgba(255,180,60,0.12); color:#FFB43C; border-color:rgba(255,180,60,0.3); }
+.fx-salary-line{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); font-size:12.5px; color:var(--text-dim); flex-wrap:wrap; }
+.fx-salary-line b{ color:var(--green); }
+.fx-debt-note{ color:#FF6B6B; font-weight:700; }
+.fx-salary-editor{ display:flex; flex-direction:column; gap:8px; margin-top:12px; padding-top:12px; border-top:1px dashed var(--line); }
+.fx-salary-editor-row{ display:flex; gap:8px; }
+.fx-salary-editor input, .fx-salary-editor select{
+  background:var(--surface-2); border:1.5px solid var(--line); border-radius:12px;
+  padding:10px 12px; font-size:13px; color:var(--white); outline:none; min-width:0;
+}
+.fx-salary-editor input{ flex:1; }
+.fx-salary-editor select{ flex:0 0 auto; }
+.fx-icon-btn{
+  width:34px; height:34px; border-radius:10px; background:rgba(255,75,75,0.1); color:#FF6B6B;
+  display:flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0; border:1px solid rgba(255,75,75,0.25);
+}
+.fx-icon-btn:active{ transform:scale(0.94); }
+
+.fx-tx-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 4px; border-bottom:1px solid var(--line); }
+.fx-tx-row:last-child{ border-bottom:none; }
+.fx-tx-kind{ font-size:13px; font-weight:700; }
+.fx-tx-kind.in{ color:var(--green); }
+.fx-tx-kind.out{ color:#FF6B6B; }
+.fx-tx-meta{ font-size:11px; color:var(--text-faint); margin-top:2px; }
+.fx-tx-amount{ font-size:13.5px; font-weight:800; white-space:nowrap; }
+.fx-tx-amount.plus{ color:var(--green); }
+.fx-tx-amount.minus{ color:#FF6B6B; }
+
+.fx-catalog-card{
+  display:flex; align-items:flex-start; gap:12px; background:var(--surface);
+  border:1.5px solid var(--line); border-radius:18px; padding:16px; margin-bottom:10px;
+}
+.fx-hint{ font-size:12px; color:var(--text-faint); margin-top:10px; line-height:1.5; }
+.app-status-chip{ font-family:var(--mono); font-size:10.5px; font-weight:700; padding:4px 10px; border-radius:100px; white-space:nowrap; flex-shrink:0; background:rgba(255,255,255,0.08); color:var(--text-dim); }
+.app-status-chip.approved{ background:rgba(78,225,140,0.14); color:var(--green); }
+.app-status-chip.pending{ background:rgba(232,185,59,0.14); color:#E8B93B; }
+.app-status-chip.rejected{ background:rgba(230,88,79,0.14); color:#E6584F; }
+.app-card-reason{ font-size:12px; color:#E6584F; background:rgba(230,88,79,0.08); border-radius:10px; padding:10px 12px; line-height:1.5; }
+.lic-choice.solid{ background:var(--white); color:#0B0B0C; border-color:var(--white); }
+.fx-link{ color:var(--white); font-weight:700; text-decoration:underline; text-underline-offset:2px; word-break:break-all; }
+.menu-badge{
+  position:absolute; top:-4px; right:-4px; min-width:17px; height:17px; padding:0 4px; border-radius:9px;
+  background:var(--green); color:#0B0B0C; font-size:10px; font-weight:800;
+  display:flex; align-items:center; justify-content:center; border:2px solid var(--surface);
+}
+
+.banned-overlay{
+  position:fixed; inset:0; z-index:99999;
+  background:#0A0A0C;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding:32px 28px;
+  color:#fff;
+}
+.banned-overlay.hidden{ display:none; }
+.banned-icon{
+  width:72px; height:72px; border-radius:50%;
+  background:rgba(255,75,75,0.12); border:1.5px solid rgba(255,75,75,0.3);
+  display:flex; align-items:center; justify-content:center;
+  margin-bottom:22px;
+}
+.banned-title{ font-size:21px; font-weight:800; }
+.banned-reason-label{ font-size:12px; font-weight:700; color:rgba(255,255,255,0.4); text-transform:uppercase; letter-spacing:0.05em; margin-top:22px; }
+.banned-reason{
+  font-size:14.5px; line-height:1.5; color:rgba(255,255,255,0.85);
+  margin-top:8px; max-width:300px;
+  background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1);
+  border-radius:14px; padding:14px 16px;
+}
+.banned-noreason{ font-size:13.5px; color:rgba(255,255,255,0.4); margin-top:10px; }
+
+/* ── Полноэкранное приглашение (гейт) — блокирует всё приложение ──── */
+.invite-gate-overlay{
+  position:fixed; inset:0; z-index:999998;
+  background:#0A0A0C; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding:32px 26px; color:#fff;
+}
+.invite-gate-overlay.hidden{ display:none; }
+.invite-gate-avatar{
+  width:96px; height:96px; border-radius:20px; overflow:hidden; flex-shrink:0;
+  background:rgba(255,255,255,0.06); border:1.5px solid rgba(255,255,255,0.15);
+  display:flex; align-items:center; justify-content:center; font-size:34px; font-weight:800; color:#fff;
+  margin-bottom:22px;
+}
+.invite-gate-avatar img{ width:100%; height:100%; object-fit:cover; }
+.invite-gate-eyebrow{
+  font-size:12px; font-weight:700; color:rgba(255,255,255,0.4);
+  text-transform:uppercase; letter-spacing:0.08em; margin-bottom:10px;
+}
+.invite-gate-title{ font-size:20px; font-weight:800; letter-spacing:-.2px; max-width:320px; }
+.invite-gate-sub{ font-size:14px; line-height:1.55; color:rgba(255,255,255,0.55); margin-top:12px; max-width:300px; }
+.invite-gate-actions{ display:flex; gap:10px; margin-top:28px; width:100%; max-width:320px; }
+.invite-gate-btn{
+  flex:1; padding:14px; border-radius:14px; font-size:14px; font-weight:800; border:1.5px solid rgba(255,255,255,0.15);
+  background:transparent; color:#fff; cursor:pointer;
+}
+.invite-gate-btn.solid{ background:#fff; color:#0A0A0C; border-color:#fff; }
+.invite-gate-btn:disabled{ opacity:.4; pointer-events:none; }
+.invite-gate-btn:active{ opacity:.75; }
+.invite-gate-counter{ font-size:12px; color:rgba(255,255,255,0.4); margin-top:20px; }
+</style>
+</head>
+<body data-page="usagov">
+
+<div class="nav">
+  <button class="nav-menu-btn" id="charMenuBtn" aria-label="Мои персонажи">
+    <span></span><span></span><span></span>
+  </button>
+  <div class="nav-brand" id="navBrand">
+    <div class="nav-logo">
+      <img src="data:image/png;base64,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" alt="USA.gov">
+    </div>
+    <div class="nav-name">USA.GOV<small>Реестр персонажей</small></div>
+  </div>
+</div>
+
+<div class="char-menu-overlay" id="charMenuOverlay"></div>
+<div class="char-menu-panel" id="charMenuPanel">
+  <div class="char-menu-header">
+    <div class="char-menu-title">Мои персонажи</div>
+    <button class="char-menu-close" id="charMenuCloseBtn" aria-label="Закрыть">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <div class="char-slot-list" id="charSlotList">
+    
+  </div>
+  <button type="button" class="char-slot-card" id="factionsMenuBtn" style="margin-bottom:8px;">
+    <div class="char-slot-photo" style="position:relative;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-4a2 2 0 014 0v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="menu-badge" id="factionInviteBadge" style="display:none;">0</span>
+    </div>
+    <div class="char-slot-info">
+      <div class="char-slot-name">Фракции</div>
+      <div class="char-slot-status">Приглашения · управление</div>
+    </div>
+    <svg class="char-slot-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <button type="button" class="char-slot-card" id="treasuryMenuBtn" style="margin-bottom:8px;">
+    <div class="char-slot-photo">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M3 21h18M4 21V10l8-6 8 6v11M9 21v-6h6v6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="char-slot-info">
+      <div class="char-slot-name">Казна страны</div>
+      <div class="char-slot-status" id="treasuryMenuBalance">Внести · снять средства</div>
+    </div>
+    <svg class="char-slot-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <button type="button" class="char-slot-card" id="licensesMenuBtn" style="margin-bottom:8px;">
+    <div class="char-slot-photo">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 12l2 2 4-4M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    </div>
+    <div class="char-slot-info">
+      <div class="char-slot-name">Лицензии</div>
+      <div class="char-slot-status">Оружие · броня</div>
+    </div>
+    <svg class="char-slot-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <div class="char-menu-footer">До 3 персонажей на один аккаунт</div>
+</div>
+
+<div class="progress-rail"><div class="progress-fill" id="progressFill"></div></div>
+
+<div class="screen active" id="screen-intro">
+  <div class="hero">
+    <div class="hero-grid">
+      <div>
+        <div class="hero-title">Создание<br>персонажа,<br>без лишнего.</div>
+        <div class="hero-desc" style="margin-top:14px;">Заполните официальную анкету USA.gov, чтобы зарегистрировать персонажа в реестре. Это займёт около четырёх минут.</div>
+      </div>
+      <div class="hero-actions">
+        <button class="btn-pill solid" id="startBtn">Начать анкету
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+
+      <div class="stats-strip" id="statsStrip">
+        <div class="stat-card">
+          <div class="stat-num" id="statApproved">0</div>
+          <div class="stat-label">Одобрено</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="statPending">0</div>
+          <div class="stat-label">На рассмотрении</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="statRejected">0</div>
+          <div class="stat-label">Отклонено</div>
+        </div>
+      </div>
+
+      <div class="info-block">
+        <div class="info-block-title">Что понадобится</div>
+        <div class="req-list">
+          <div class="req-row">
+            <div class="req-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 20a8 8 0 0116 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <div class="req-text"><b>Личные данные персонажа</b><span>ФИО, пол, дата и место рождения, гражданство.</span></div>
+          </div>
+          <div class="req-row">
+            <div class="req-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19.5A2.5 2.5 0 016.5 17H20M4 4.5A2.5 2.5 0 016.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <div class="req-text"><b>Краткая биография</b><span>Не менее 50 слов о прошлом и целях персонажа.</span></div>
+          </div>
+          <div class="req-row">
+            <div class="req-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 21s-7-4.5-9.5-9C1 8 2.5 4 7 4c2 0 3.5 1 5 3 1.5-2 3-3 5-3 4.5 0 6 4 4.5 8-2.5 4.5-9.5 9-9.5 9z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></div>
+            <div class="req-text"><b>Медицинская карта</b><span>Психика, здоровье, болевой порог, рост и вес.</span></div>
+          </div>
+          <div class="req-row">
+            <div class="req-icon"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M3 9h18" stroke="currentColor" stroke-width="1.8"/></svg></div>
+            <div class="req-text"><b>Ник в Roblox</b><span>Основной аккаунт, к которому привяжут персонажа.</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="info-block">
+        <div class="info-block-title">Как это работает</div>
+        <div>
+          <div class="step-row">
+            <div class="step-num">1</div>
+            <div class="step-text"><b>Заполните анкету</b><span>14 коротких пунктов, шаг за шагом.</span></div>
+          </div>
+          <div class="step-row">
+            <div class="step-num">2</div>
+            <div class="step-text"><b>Проверьте данные</b><span>Просмотрите анкету и внесите правки, если нужно.</span></div>
+          </div>
+          <div class="step-row">
+            <div class="step-num">3</div>
+            <div class="step-text"><b>Подайте заявку</b><span>Персонаж мгновенно вносится в реестр USA.gov.</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notice-card">
+        <div class="notice-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="notice-text"><b>Данные защищены</b><span>Анкета используется только для регистрации персонажа в реестре и не передаётся третьим лицам.</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="screen" id="screen-profile">
+  <div class="hero">
+    <div class="id-card" id="idCard">
+      <div class="id-card-top">
+        <div class="id-card-brand">
+          <div class="id-card-seal">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 2l8 3.6v5.4c0 5-3.4 8.9-8 10-4.6-1.1-8-5-8-10V5.6L12 2z" fill="#0B0B0C"/></svg>
+          </div>
+          <div class="id-card-brand-text">
+            <b>UNITED STATES OF AMERICA</b>
+            <span>Identification Card · USA.gov</span>
+          </div>
+        </div>
+        <div class="id-card-badge" id="idCardBadge">ACTIVE</div>
+      </div>
+
+      <div class="id-card-body">
+        <div class="id-card-photo" id="idCardPhoto"><span id="idCardInitials">US</span></div>
+        <div class="id-card-fields">
+          <div class="id-card-name" id="idCardName">Имя Фамилия</div>
+          <div class="id-card-row"><span>Дата рождения</span><b id="idCardDob">—</b></div>
+          <div class="id-card-row"><span>Пол</span><b id="idCardGender">—</b></div>
+          <div class="id-card-row"><span>Гражданство</span><b id="idCardCitizenship">—</b></div>
+          <div class="id-card-row"><span>Место рождения</span><b id="idCardBirthplace">—</b></div>
+        </div>
+      </div>
+
+      <div class="id-card-bottom">
+        <div class="id-card-num"><span>PASSPORT ID</span><b id="idCardCase">—</b></div>
+        <div class="id-card-barcode">
+          <svg viewBox="0 0 120 22" width="100" height="20" preserveAspectRatio="none"><g fill="currentColor"><rect x="0" width="2" height="22"/><rect x="4" width="1" height="22"/><rect x="8" width="3" height="22"/><rect x="14" width="1" height="22"/><rect x="17" width="2" height="22"/><rect x="22" width="1" height="22"/><rect x="26" width="4" height="22"/><rect x="33" width="1" height="22"/><rect x="36" width="2" height="22"/><rect x="41" width="1" height="22"/><rect x="44" width="3" height="22"/><rect x="50" width="1" height="22"/><rect x="53" width="2" height="22"/><rect x="58" width="1" height="22"/><rect x="61" width="4" height="22"/><rect x="68" width="1" height="22"/><rect x="72" width="2" height="22"/><rect x="76" width="1" height="22"/><rect x="80" width="3" height="22"/><rect x="86" width="1" height="22"/><rect x="90" width="2" height="22"/><rect x="95" width="1" height="22"/><rect x="99" width="4" height="22"/><rect x="106" width="1" height="22"/><rect x="110" width="2" height="22"/><rect x="115" width="1" height="22"/><rect x="118" width="2" height="22"/></g></svg>
+        </div>
+      </div>
+    </div>
+    <div class="id-card-status-note" id="idCardStatusNote">На рассмотрении</div>
+
+    <div class="profile-stats">
+      <div class="pstat-card"><div class="pstat-num" id="profileAge">—</div><div class="pstat-label">Возраст</div></div>
+      <div class="pstat-card"><div class="pstat-num" id="profileHeight">—</div><div class="pstat-label">Рост</div></div>
+      <div class="pstat-card"><div class="pstat-num" id="profileWeight">—</div><div class="pstat-label">Вес</div></div>
+    </div>
+
+    <div class="profile-section">
+      <div class="profile-section-title">Биография</div>
+      <div class="profile-bio-card" id="profileBio">—</div>
+    </div>
+
+    <div class="profile-section">
+      <div class="profile-section-title">Личные данные</div>
+      <div class="profile-detail-grid" id="profileDetails"></div>
+    </div>
+
+    <div class="profile-section" id="profileDeleteSection" style="display:none;">
+      <button type="button" class="btn-pill outline" id="profileDeleteBtn" style="width:100%; border-color:rgba(255,75,75,0.35); color:#FF6B6B;">
+        Удалить своего персонажа
+      </button>
+      <div class="step-hint" style="text-align:center; margin-top:8px;">Освобождает слот, действие необратимо.</div>
+    </div>
+
+  </div>
+</div>
+
+<div class="screen" id="screen-form">
+  <div class="section-pad">
+    <div id="stepCard"></div>
+  </div>
+</div>
+
+<div class="screen" id="screen-review">
+  <div class="section-pad">
+    <div class="section-label">ПРОВЕРКА</div>
+    <div class="step-title">Проверьте анкету</div>
+    <div class="step-hint">Нажмите на карточку, чтобы исправить пункт. После подачи дело получит номер.</div>
+    <div class="review-list" id="reviewList"></div>
+    <div class="cta-block">
+      <div class="cta-text"><b>Готовы подать?</b><span>Дело будет зарегистрировано мгновенно.</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="screen" id="screen-stamp">
+  <div class="done-wrap">
+    <div class="pending-icon">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v5l3.5 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="done-title">Анкета отправлена</div>
+    <div class="done-desc">Дело передано на рассмотрение администрации USA.gov. Обычно это занимает немного времени.</div>
+    <div class="done-actions">
+      <button class="btn-pill outline" id="copyBtn">Скопировать данные</button>
+      <button class="btn-pill solid" id="restartBtn">Открыть личное дело</button>
+    </div>
+  </div>
+</div>
+
+<div class="screen" id="screen-factions">
+  <div class="fx-wrap">
+    <div class="fx-topbar">
+      <button class="fx-back" id="factionsBackBtn" aria-label="Назад">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="fx-title">Фракции</div>
+    </div>
+    <div id="factionsBody"><div class="fx-loading">Загрузка…</div></div>
+  </div>
+</div>
+
+<div class="screen" id="screen-treasury">
+  <div class="fx-wrap">
+    <div class="fx-topbar">
+      <button class="fx-back" id="treasuryBackBtn" aria-label="Назад">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="fx-title">Казна страны</div>
+    </div>
+    <div id="treasuryBody"><div class="fx-loading">Загрузка…</div></div>
+  </div>
+</div>
+
+<div class="screen" id="screen-licenses">
+  <div class="fx-wrap">
+    <div class="fx-topbar">
+      <button class="fx-back" id="licensesBackBtn" aria-label="Назад">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="fx-title">Лицензии</div>
+    </div>
+    <div id="licensesBody"><div class="fx-loading">Загрузка…</div></div>
+  </div>
+</div>
+
+<div class="nav-bar" id="navBar" style="display:none;">
+  <button class="nb-btn ghost" id="backBtn" aria-label="Назад">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <button class="nb-btn primary" id="nextBtn">Далее</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="main.js"></script>
+
+<div class="banned-overlay hidden" id="bannedOverlay">
+  <div class="banned-icon">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#FF4B4B" stroke-width="1.8"/><path d="M6.5 6.5l11 11" stroke="#FF4B4B" stroke-width="1.8" stroke-linecap="round"/></svg>
+  </div>
+  <div class="banned-title">Вы заблокированы</div>
+  <div class="banned-reason-label" id="bannedReasonLabel" style="display:none;">Причина</div>
+  <div class="banned-reason" id="bannedReasonText" style="display:none;"></div>
+  <div class="banned-noreason" id="bannedNoReason" style="display:none;">Причина не указана.</div>
+</div>
+
+<div class="invite-gate-overlay hidden" id="inviteGateOverlay">
+  <div class="invite-gate-avatar" id="gateAvatar"></div>
+  <div class="invite-gate-eyebrow">Приглашение во фракцию</div>
+  <div class="invite-gate-title" id="gateTitle"></div>
+  <div class="invite-gate-sub" id="gateSub"></div>
+  <div class="invite-gate-actions">
+    <button class="invite-gate-btn" id="gateDeclineBtn">Отклонить</button>
+    <button class="invite-gate-btn solid" id="gateAcceptBtn">Принять</button>
+  </div>
+  <div class="invite-gate-counter" id="gateCounter" style="display:none;"></div>
+</div>
+</body>
+</html>

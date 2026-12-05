@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Instagram</title>
+<style>
+*{ margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; user-select:none; }
+html,body{ height:100%; width:100%; overflow:hidden; font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif; background:var(--bg); }
+
+:root{
+  --bg:#fff;
+  --text:#262626;
+  --text-secondary:#737373;
+  --border:#dbdbdb;
+  --active:#efefef;
+  --input-bg:#efefef;
+  --btn-blue:#0095f6;
+  --red:#ff3040;
+  --like:#ff3040;
+  --placeholder:#8e8e93;
+  --sheet-bg:#ffffff;
+  --gray-icon:#262626;
+}
+html.dark{
+  --bg:#000;
+  --text:#f5f5f5;
+  --text-secondary:#a8a8a8;
+  --border:#262626;
+  --active:#1a1a1a;
+  --input-bg:#262626;
+  --btn-blue:#0095f6;
+  --red:#ed4956;
+  --like:#ed4956;
+  --placeholder:#737373;
+  --sheet-bg:#262626;
+  --gray-icon:#f5f5f5;
+}
+
+.status-bar{ height:44px; display:flex; align-items:center; justify-content:space-between; padding:0 18px; flex-shrink:0; background:var(--bg); position:relative; z-index:5; }
+.status-bar .time{ font-size:15px; font-weight:600; color:var(--text); }
+.status-bar .icons{ display:flex; gap:5px; align-items:center; }
+html.dark .status-bar .icons svg{ filter:invert(1); }
+
+.screen{ position:absolute; inset:0; display:flex; flex-direction:column; background:var(--bg); overflow:hidden; transform:translateZ(0); }
+.base-screen{ z-index:1; transition:transform 0.3s cubic-bezier(.4,0,.2,1), opacity 0.3s ease; }
+.base-screen.off{ position:absolute; inset:0; opacity:0; pointer-events:none; visibility:hidden; transition:transform 0.3s cubic-bezier(.4,0,.2,1), opacity 0.15s ease, visibility 0s 0.3s; }
+.base-squished{ transform:translateX(-22%) translateZ(0); }
+.overlay-screen{ z-index:10; transform:translateX(100%) translateZ(0); transition:transform 0.32s cubic-bezier(.4,0,.2,1); will-change:transform; }
+.overlay-screen.open{ transform:translateX(0) translateZ(0); }
+
+.ig-topbar{ display:flex; align-items:center; justify-content:space-between; padding:8px 12px 8px 16px; flex-shrink:0; background:var(--bg); border-bottom:0.5px solid var(--border); position:relative; z-index:4; }
+.ig-logo{ font-family:'Snell Roundhand','Savoye LET','Segoe Script','Brush Script MT',cursive; font-size:29px; font-weight:600; color:var(--text); line-height:1; padding-top:3px; letter-spacing:.3px; }
+.topbar-actions{ display:flex; align-items:center; gap:18px; }
+.icon-btn{ width:40px; height:40px; display:flex; align-items:center; justify-content:center; border-radius:50%; cursor:pointer; color:var(--gray-icon); position:relative; }
+.icon-btn:active{ background:var(--active); }
+.icon-btn svg{ flex-shrink:0; }
+
+.feed-scroll{ flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; padding-bottom:56px; }
+.feed-scroll::-webkit-scrollbar{ display:none; }
+
+.post-card{ border-bottom:0.5px solid var(--border); padding-bottom:10px; }
+.post-header{ display:flex; align-items:center; gap:10px; padding:8px 12px 8px 12px; }
+.post-avatar{ width:34px; height:34px; border-radius:50%; overflow:hidden; flex-shrink:0; display:flex; align-items:center; justify-content:center; background:var(--active); color:var(--text-secondary); cursor:pointer; }
+.post-avatar img{ width:100%; height:100%; object-fit:cover; }
+.post-avatar svg{ width:100%; height:100%; }
+.post-user{ flex:1; min-width:0; cursor:pointer; }
+.post-username{ font-size:13.5px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.post-meta{ font-size:11.5px; color:var(--text-secondary); margin-top:1px; }
+.post-more{ width:34px; height:34px; display:flex; align-items:center; justify-content:center; color:var(--text); cursor:pointer; border-radius:50%; }
+.post-more:active{ background:var(--active); }
+
+.post-media{ position:relative; width:100%; overflow:hidden; cursor:pointer; }
+.post-media:has(img){ aspect-ratio:1/1; background:var(--active); }
+.post-media img{ width:100%; height:100%; object-fit:cover; display:block; }
+.post-textonly{ width:100%; min-height:120px; padding:20px 16px; font-size:16px; line-height:1.45; color:var(--text); white-space:pre-wrap; word-break:break-word; display:flex; align-items:center; background:var(--bg); border-top:0.5px solid var(--border); cursor:pointer; position:relative; }
+
+.big-heart{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; }
+.big-heart svg{ width:96px; height:96px; color:#fff; filter:drop-shadow(0 2px 12px rgba(0,0,0,0.35)); animation:bigHeartPop 0.9s cubic-bezier(.2,.9,.3,1.2) forwards; }
+@keyframes bigHeartPop{
+  0%{ transform:scale(0); opacity:0; }
+  15%{ transform:scale(1.15); opacity:1; }
+  30%{ transform:scale(.95); }
+  45%{ transform:scale(1.05); }
+  60%{ transform:scale(1); opacity:1; }
+  80%{ transform:scale(1); opacity:0; }
+  100%{ transform:scale(1); opacity:0; }
+}
+
+.post-actions{ display:flex; align-items:center; gap:16px; padding:8px 14px 0; }
+.pa-btn{ width:28px; height:28px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--text); border-radius:4px; }
+.pa-btn:active{ opacity:0.5; }
+.pa-btn.liked svg{ animation:likePop 0.35s cubic-bezier(.34,1.56,.64,1); }
+@keyframes likePop{ 0%{ transform:scale(0.6); } 45%{ transform:scale(1.25); } 100%{ transform:scale(1); } }
+
+.post-likes{ padding:4px 14px 0; font-size:13.5px; font-weight:600; color:var(--text); }
+.post-views{ padding:2px 14px 0; font-size:12.5px; color:var(--text-secondary); }
+.post-caption{ padding:4px 14px 0; font-size:14px; line-height:1.4; color:var(--text); word-break:break-word; }
+.post-caption .cap-user{ font-weight:600; margin-right:5px; cursor:pointer; }
+.cap-more{ color:var(--text-secondary); cursor:pointer; }
+.post-comments-link{ padding:4px 14px 0; font-size:13.5px; color:var(--text-secondary); cursor:pointer; }
+.post-time{ padding:4px 14px 0; font-size:11px; color:var(--text-secondary); letter-spacing:.2px; text-transform:uppercase; }
+
+.feed-loader{ display:flex; justify-content:center; padding:22px 0 30px; }
+.spinner{ width:26px; height:26px; border-radius:50%; border:2.5px solid var(--border); border-top-color:var(--text-secondary); animation:spin 0.7s linear infinite; }
+@keyframes spin{ to{ transform:rotate(360deg); } }
+.feed-end{ padding:26px 24px 40px; text-align:center; color:var(--text-secondary); font-size:13.5px; }
+.feed-error{ padding:40px 24px; text-align:center; color:var(--text-secondary); font-size:14px; display:none; }
+.feed-error.show{ display:block; }
+.feed-empty{ padding:60px 24px; text-align:center; color:var(--text-secondary); display:none; }
+.feed-empty.show{ display:block; }
+.feed-empty p{ font-size:15px; margin-bottom:16px; }
+.blue-link-btn{ background:none; border:none; color:var(--btn-blue); font-size:14.5px; font-weight:600; cursor:pointer; font-family:inherit; padding:8px 16px; }
+.blue-link-btn:active{ opacity:0.5; }
+.retry-btn{ margin-top:12px; background:var(--btn-blue); color:#fff; border:none; border-radius:8px; font-size:14px; font-weight:600; padding:9px 22px; cursor:pointer; font-family:inherit; }
+
+.bottom-tabs{ position:absolute; left:0; right:0; bottom:0; height:52px; background:var(--bg); border-top:0.5px solid var(--border); display:flex; align-items:center; flex-shrink:0; z-index:4; }
+.tab-item{ flex:1; display:flex; align-items:center; justify-content:center; height:100%; cursor:pointer; color:var(--text); }
+.tab-item:active{ opacity:0.5; }
+.tab-item svg{ flex-shrink:0; }
+.tab-avatar{ width:26px; height:26px; border-radius:50%; overflow:hidden; display:flex; align-items:center; justify-content:center; background:var(--active); color:var(--text-secondary); border:1.5px solid transparent; }
+.tab-avatar.active{ border-color:var(--text); }
+.tab-avatar img{ width:100%; height:100%; object-fit:cover; }
+.tab-avatar svg{ width:100%; height:100%; }
+
+.nav-bar{ height:50px; display:flex; align-items:center; padding:0 10px; gap:6px; flex-shrink:0; background:var(--bg); border-bottom:0.5px solid var(--border); position:relative; z-index:4; }
+.nav-title{ position:absolute; left:50%; transform:translateX(-50%); font-size:16px; font-weight:600; color:var(--text); white-space:nowrap; }
+.nav-done{ margin-left:auto; background:none; border:none; color:var(--btn-blue); font-size:15.5px; font-weight:600; cursor:pointer; font-family:inherit; padding:8px 10px; position:relative; z-index:2; }
+.nav-done:disabled{ opacity:0.35; }
+.nav-done:active{ opacity:0.5; }
+
+.create-body{ flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+.create-body::-webkit-scrollbar{ display:none; }
+.create-photo{ width:100%; aspect-ratio:1/1; background:var(--active); display:flex; align-items:center; justify-content:center; overflow:hidden; position:relative; }
+.create-photo img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.create-photo-empty{ display:flex; flex-direction:column; align-items:center; gap:10px; color:var(--text-secondary); cursor:pointer; padding:24px; text-align:center; position:relative; z-index:2; }
+.create-photo-empty span{ font-size:14px; }
+.create-caption{ width:100%; min-height:110px; border:none; outline:none; resize:none; background:var(--bg); color:var(--text); font-size:15px; font-family:inherit; line-height:1.4; padding:14px 16px; -webkit-user-select:text; user-select:text; }
+.create-caption::placeholder{ color:var(--placeholder); }
+
+.profile-scroll{ flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; padding-bottom:56px; }
+.profile-scroll::-webkit-scrollbar{ display:none; }
+.profile-head{ padding:16px 16px 12px; display:flex; align-items:center; gap:22px; }
+.profile-avatar{ width:86px; height:86px; border-radius:50%; overflow:hidden; flex-shrink:0; background:var(--active); color:var(--text-secondary); display:flex; align-items:center; justify-content:center; }
+.profile-avatar img{ width:100%; height:100%; object-fit:cover; }
+.profile-avatar svg{ width:100%; height:100%; }
+.profile-stats{ display:flex; gap:18px; flex:1; justify-content:space-around; }
+.pstat{ text-align:center; }
+.pstat .n{ font-size:17px; font-weight:700; color:var(--text); }
+.pstat .l{ font-size:12.5px; color:var(--text-secondary); margin-top:2px; }
+.profile-bio{ padding:0 16px 14px; }
+.profile-name{ font-size:14px; font-weight:600; color:var(--text); }
+.profile-bio-text{ font-size:14px; color:var(--text); white-space:pre-wrap; word-break:break-word; margin-top:2px; line-height:1.35; }
+.profile-btn-row{ padding:0 16px 10px; }
+.gray-btn{ width:100%; height:34px; border:none; border-radius:8px; background:var(--active); color:var(--text); font-size:13.5px; font-weight:600; cursor:pointer; font-family:inherit; }
+.gray-btn:active{ opacity:0.6; }
+.profile-btn-row.split{ display:flex; gap:8px; }
+.profile-btn-row.split .gray-btn{ flex:1; }
+.follow-btn{ width:100%; height:34px; border:none; border-radius:8px; background:var(--btn-blue); color:#fff; font-size:13.5px; font-weight:600; cursor:pointer; font-family:inherit; }
+.follow-btn:active{ opacity:0.7; }
+.follow-btn.following{ background:var(--active); color:var(--text); }
+.follow-btn:disabled{ opacity:0.5; cursor:default; }
+.pstat.clickable{ cursor:pointer; }
+.pstat.clickable:active{ opacity:0.5; }
+
+.follow-list{ flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; padding-bottom:56px; }
+.follow-list::-webkit-scrollbar{ display:none; }
+.follow-row{ display:flex; align-items:center; gap:12px; padding:9px 16px; }
+.follow-avatar{ width:48px; height:48px; border-radius:50%; overflow:hidden; flex-shrink:0; background:var(--active); color:var(--text-secondary); display:flex; align-items:center; justify-content:center; cursor:pointer; }
+.follow-avatar img{ width:100%; height:100%; object-fit:cover; }
+.follow-avatar svg{ width:100%; height:100%; }
+.follow-main{ flex:1; min-width:0; cursor:pointer; }
+.follow-handle{ font-size:14px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.follow-name{ font-size:13px; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+.follow-action{ flex-shrink:0; }
+.follow-action .follow-btn{ width:auto; padding:0 16px; }
+.follow-list-empty{ padding:60px 24px; text-align:center; color:var(--text-secondary); font-size:14px; }
+.follow-list-loader{ display:flex; justify-content:center; padding:22px 0; }
+
+.posts-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:2px; padding-bottom:20px; }
+.grid-tile{ aspect-ratio:1/1; background:var(--active); overflow:hidden; cursor:pointer; position:relative; }
+.grid-tile img{ width:100%; height:100%; object-fit:cover; display:block; }
+.grid-tile .tile-text{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:8px; color:var(--text-secondary); }
+.grid-tile svg{ width:26px; height:26px; }
+.profile-empty{ padding:52px 24px 70px; text-align:center; color:var(--text-secondary); }
+.profile-empty h3{ font-size:18px; font-weight:700; color:var(--text); margin-bottom:6px; }
+.profile-empty p{ font-size:13.5px; }
+
+.edit-body{ flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+.edit-body::-webkit-scrollbar{ display:none; }
+.edit-avatar-wrap{ display:flex; flex-direction:column; align-items:center; padding:22px 0 8px; }
+.edit-avatar{ width:88px; height:88px; border-radius:50%; overflow:hidden; position:relative; background:var(--active); color:var(--text-secondary); display:flex; align-items:center; justify-content:center; }
+.edit-avatar img{ width:100%; height:100%; object-fit:cover; }
+.edit-avatar svg.def{ width:100%; height:100%; }
+.edit-avatar .cam-badge{ position:absolute; bottom:0; right:0; width:30px; height:30px; border-radius:50%; background:var(--btn-blue); border:3px solid var(--bg); display:flex; align-items:center; justify-content:center; }
+.change-photo-btn{ background:none; border:none; color:var(--btn-blue); font-size:13.5px; font-weight:600; cursor:pointer; font-family:inherit; padding:10px; }
+.change-photo-btn:active{ opacity:0.5; }
+.edit-section{ padding:8px 16px 26px; display:flex; flex-direction:column; gap:14px; }
+.edit-field label{ display:block; font-size:12.5px; color:var(--text-secondary); margin-bottom:5px; }
+.edit-field input, .edit-field textarea{ width:100%; background:var(--input-bg); border:0.5px solid var(--border); border-radius:8px; padding:10px 12px; font-size:15px; color:var(--text); font-family:inherit; outline:none; -webkit-user-select:text; user-select:text; resize:none; }
+.edit-field input:focus, .edit-field textarea:focus{ border-color:var(--text-secondary); }
+.edit-field .ferr{ font-size:12px; color:var(--red); margin-top:4px; display:none; }
+.edit-field.error .ferr{ display:block; }
+.edit-field.error input{ border-color:var(--red); }
+.char-count{ text-align:right; font-size:11.5px; color:var(--text-secondary); margin-top:3px; }
+
+.detail-scroll{ flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+.detail-scroll::-webkit-scrollbar{ display:none; }
+.detail-media{ width:100%; aspect-ratio:1/1; background:var(--active); overflow:hidden; }
+.detail-media img{ width:100%; height:100%; object-fit:cover; display:block; }
+.detail-body{ padding:10px 14px 16px; border-bottom:0.5px solid var(--border); }
+.detail-likes{ font-size:13.5px; font-weight:600; color:var(--text); }
+.detail-views{ font-size:12.5px; color:var(--text-secondary); margin-top:2px; }
+.detail-caption{ font-size:14px; color:var(--text); margin-top:6px; line-height:1.4; word-break:break-word; white-space:pre-wrap; }
+.detail-caption .cap-user{ font-weight:600; margin-right:5px; }
+.comments-list{ padding:6px 0 14px; }
+.comment-item{ display:flex; gap:10px; padding:8px 14px; align-items:flex-start; }
+.comment-avatar{ width:34px; height:34px; border-radius:50%; overflow:hidden; flex-shrink:0; background:var(--active); color:var(--text-secondary); display:flex; align-items:center; justify-content:center; cursor:pointer; }
+.comment-avatar img{ width:100%; height:100%; object-fit:cover; }
+.comment-avatar svg{ width:100%; height:100%; }
+.comment-main{ flex:1; min-width:0; }
+.comment-bubble{ font-size:14px; color:var(--text); line-height:1.4; word-break:break-word; }
+.comment-bubble .c-user{ font-weight:600; margin-right:5px; cursor:pointer; }
+.comment-time{ font-size:11px; color:var(--text-secondary); margin-top:3px; }
+.comment-del{ width:30px; height:30px; display:flex; align-items:center; justify-content:center; color:var(--text-secondary); cursor:pointer; flex-shrink:0; border-radius:50%; }
+.comment-del:active{ background:var(--active); }
+.comments-empty{ padding:30px 24px; text-align:center; color:var(--text-secondary); font-size:14px; }
+.comment-input-bar{ display:flex; align-items:center; gap:10px; padding:8px 12px; border-top:0.5px solid var(--border); background:var(--bg); flex-shrink:0; }
+.comment-input-avatar{ width:30px; height:30px; border-radius:50%; overflow:hidden; flex-shrink:0; background:var(--active); color:var(--text-secondary); display:flex; align-items:center; justify-content:center; }
+.comment-input-avatar img{ width:100%; height:100%; object-fit:cover; }
+.comment-input-avatar svg{ width:100%; height:100%; }
+.comment-input{ flex:1; border:none; outline:none; background:transparent; font-size:14.5px; color:var(--text); font-family:inherit; -webkit-user-select:text; user-select:text; }
+.comment-input::placeholder{ color:var(--placeholder); }
+.comment-send{ background:none; border:none; color:var(--btn-blue); font-size:14px; font-weight:600; cursor:pointer; font-family:inherit; padding:6px 4px; }
+.comment-send:disabled{ opacity:0.3; }
+.comment-send:active{ opacity:0.5; }
+
+.onboard{ position:absolute; inset:0; z-index:100; background:var(--bg); display:none; flex-direction:column; align-items:center; padding:90px 24px 40px; overflow-y:auto; }
+.onboard.show{ display:flex; }
+.onboard-logo{ font-family:'Snell Roundhand','Savoye LET','Segoe Script','Brush Script MT',cursive; font-size:44px; font-weight:600; color:var(--text); margin-bottom:8px; }
+.onboard-sub{ font-size:15px; font-weight:600; color:var(--text-secondary); text-align:center; margin-bottom:28px; line-height:1.4; }
+.onboard-avatar{ position:relative; margin-bottom:6px; cursor:pointer; }
+.onboard-avatar .oa-img{ width:84px; height:84px; border-radius:50%; overflow:hidden; background:var(--active); color:var(--text-secondary); display:flex; align-items:center; justify-content:center; }
+.onboard-avatar .oa-img img{ width:100%; height:100%; object-fit:cover; }
+.onboard-avatar .oa-img svg{ width:100%; height:100%; }
+.onboard-avatar .cam-badge{ position:absolute; bottom:0; right:0; width:28px; height:28px; border-radius:50%; background:var(--btn-blue); border:3px solid var(--bg); display:flex; align-items:center; justify-content:center; }
+.onboard-fields{ width:100%; display:flex; flex-direction:column; gap:10px; margin-top:14px; }
+.onboard-fields input{ width:100%; background:var(--input-bg); border:0.5px solid var(--border); border-radius:10px; padding:12px 14px; font-size:15px; color:var(--text); font-family:inherit; outline:none; -webkit-user-select:text; user-select:text; }
+.onboard-fields input:focus{ border-color:var(--text-secondary); }
+.onboard-btn{ width:100%; height:44px; border:none; border-radius:10px; background:var(--btn-blue); color:#fff; font-size:15px; font-weight:600; cursor:pointer; font-family:inherit; margin-top:16px; }
+.onboard-btn:disabled{ opacity:0.4; }
+.onboard-btn:active{ opacity:0.7; }
+.onboard-err{ width:100%; font-size:13px; color:var(--red); margin-top:12px; text-align:center; display:none; }
+.onboard-err.show{ display:block; }
+.onboard-loading{ position:absolute; inset:0; background:var(--bg); display:none; align-items:center; justify-content:center; z-index:5; }
+.onboard-loading.show{ display:flex; }
+
+.sheet-mask{ position:absolute; inset:0; background:rgba(0,0,0,0.55); z-index:60; opacity:0; pointer-events:none; transition:opacity 0.22s ease; }
+.sheet-mask.show{ opacity:1; pointer-events:auto; }
+.sheet{ position:absolute; left:0; right:0; bottom:0; background:var(--sheet-bg); border-radius:14px 14px 0 0; z-index:61; transform:translateY(100%); transition:transform 0.28s cubic-bezier(.32,.72,.33,1); padding-bottom:12px; box-shadow:0 -6px 30px rgba(0,0,0,0.25); }
+.sheet.show{ transform:translateY(0); }
+.sheet-row{ padding:15px 20px; font-size:15.5px; color:var(--text); text-align:center; cursor:pointer; position:relative; }
+.sheet-row:active{ background:var(--active); }
+.sheet-row.destructive{ color:var(--red); font-weight:600; }
+.sheet-row + .sheet-row::before{ content:''; position:absolute; top:0; left:20px; right:20px; height:0.5px; background:var(--border); }
+.sheet-row-toggle{ display:flex; align-items:center; justify-content:space-between; text-align:left; }
+.toggle-sw{ width:48px; height:28px; border-radius:14px; background:var(--border); position:relative; transition:background 0.2s ease; flex-shrink:0; }
+.toggle-sw.on{ background:#34c759; }
+.toggle-sw::after{ content:''; position:absolute; top:2px; left:2px; width:24px; height:24px; border-radius:50%; background:#fff; transition:left 0.2s ease; box-shadow:0 1px 3px rgba(0,0,0,0.25); }
+.toggle-sw.on::after{ left:22px; }
+
+.toast{ position:absolute; bottom:76px; left:50%; transform:translateX(-50%) translateY(12px); background:rgba(0,0,0,0.82); color:#fff; font-size:13.5px; padding:9px 18px; border-radius:10px; opacity:0; pointer-events:none; transition:opacity 0.25s ease, transform 0.25s ease; z-index:80; max-width:85%; text-align:center; }
+.toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+.post-avatar,.comment-avatar,.profile-avatar,.tab-avatar,.comment-input-avatar,.edit-avatar,.oa-img{ position:relative; background:linear-gradient(135deg,#c9c9ce,#9c9ca2); color:#fff; }
+.post-avatar svg,.comment-avatar svg,.profile-avatar svg,.tab-avatar svg,.comment-input-avatar svg,.edit-avatar svg,.oa-img svg{ width:100%; height:100%; display:block; }
+.post-avatar img,.comment-avatar img,.profile-avatar img,.tab-avatar img,.comment-input-avatar img,.edit-avatar img,.oa-img img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+
+.comment-meta{ display:flex; align-items:center; gap:14px; margin-top:3px; }
+.comment-meta .c-time{ font-size:11px; color:var(--text-secondary); text-transform:uppercase; letter-spacing:.2px; }
+.c-reply{ font-size:11px; font-weight:600; color:var(--text-secondary); cursor:pointer; text-transform:uppercase; letter-spacing:.2px; }
+.c-reply:active{ opacity:0.5; }
+.detail-actions{ padding:8px 0 0; }
+
+.banned-overlay{
+  position:fixed; inset:0; z-index:99999;
+  background:#0A0A0C;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding:32px 28px;
+  color:#fff;
+}
+.banned-overlay.hidden{ display:none; }
+.banned-icon{
+  width:72px; height:72px; border-radius:50%;
+  background:rgba(255,75,75,0.12); border:1.5px solid rgba(255,75,75,0.3);
+  display:flex; align-items:center; justify-content:center;
+  margin-bottom:22px;
+}
+.banned-title{ font-size:21px; font-weight:800; }
+.banned-reason-label{ font-size:12px; font-weight:700; color:rgba(255,255,255,0.4); text-transform:uppercase; letter-spacing:0.05em; margin-top:22px; }
+.banned-reason{
+  font-size:14.5px; line-height:1.5; color:rgba(255,255,255,0.85);
+  margin-top:8px; max-width:300px;
+  background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1);
+  border-radius:14px; padding:14px 16px;
+}
+.banned-noreason{ font-size:13.5px; color:rgba(255,255,255,0.4); margin-top:10px; }
+
+.autherr-overlay{
+  position:fixed; inset:0; z-index:99998;
+  background:var(--bg);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding:32px 28px;
+}
+.autherr-overlay.hidden{ display:none; }
+.autherr-title{ font-size:17px; font-weight:700; color:var(--text); margin-top:16px; }
+.autherr-sub{ font-size:13.5px; color:var(--text-secondary); margin-top:8px; max-width:280px; line-height:1.5; }
+.autherr-retry{
+  margin-top:22px; padding:11px 28px; border-radius:8px; border:none;
+  background:var(--btn-blue); color:#fff; font-size:14.5px; font-weight:700; cursor:pointer;
+}
+.autherr-retry:active{ opacity:0.7; }
+</style>
+</head>
+<body data-page="instagram">
+
+<div class="onboard" id="screenOnboard">
+  <div class="onboard-logo">Instagram</div>
+  <div class="onboard-sub">Создайте аккаунт, чтобы делиться фото и историями</div>
+  <div class="onboard-avatar" id="onboardAvatarPick">
+    <div class="oa-img" id="onboardAvatarImg"></div>
+    <div class="cam-badge">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>
+    </div>
+  </div>
+  <div class="onboard-fields">
+    <input type="text" id="onboardName" placeholder="Имя и фамилия" maxlength="40" autocomplete="off">
+    <input type="text" id="onboardHandle" placeholder="Имя пользователя" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false">
+  </div>
+  <div class="onboard-err" id="onboardErr"></div>
+  <button class="onboard-btn" id="onboardBtn" disabled>Создать аккаунт</button>
+  <div class="onboard-loading" id="onboardLoading"><div class="spinner"></div></div>
+</div>
+
+<div class="screen base-screen" id="screenFeed">
+  <div class="status-bar">
+    <span class="time" id="igClock">9:41</span>
+    <span class="icons">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="none"><path d="M8 2.5C10.5 2.5 12.7 3.5 14.3 5.1L15.4 4C13.5 2 10.9 0.8 8 0.8C5.1 0.8 2.5 2 0.6 4L1.7 5.1C3.3 3.5 5.5 2.5 8 2.5Z" fill="var(--text)"/><path d="M8 6C9.4 6 10.6 6.5 11.6 7.4L8 11L4.4 7.4C5.4 6.5 6.6 6 8 6Z" fill="var(--text)"/></svg>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="none"><rect x="0" y="7" width="3" height="5" rx="0.5" fill="var(--text)"/><rect x="5" y="4.5" width="3" height="7.5" rx="0.5" fill="var(--text)"/><rect x="10" y="2" width="3" height="10" rx="0.5" fill="var(--text)"/><rect x="15" y="0" width="3" height="12" rx="0.5" fill="var(--text)"/></svg>
+      <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="var(--text)" opacity="0.5"/><rect x="2.5" y="2.5" width="14" height="7" rx="1.2" fill="var(--text)"/><rect x="21.5" y="4" width="1.5" height="4" rx="0.7" fill="var(--text)" opacity="0.5"/></svg>
+    </span>
+  </div>
+  <div class="ig-topbar">
+    <div class="ig-logo">Instagram</div>
+    <div class="topbar-actions">
+      <div class="icon-btn" id="btnActivity" title="Уведомления">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      </div>
+    </div>
+  </div>
+  <div class="feed-scroll" id="feedScroll">
+    <div id="feedContainer"></div>
+    <div class="feed-empty" id="feedEmpty">
+      <p>Пока нет ни одной публикации</p>
+      <button class="blue-link-btn" id="feedEmptyCreateBtn">Поделитесь первой</button>
+    </div>
+    <div class="feed-error" id="feedError">
+      Не удалось загрузить ленту
+      <br>
+      <button class="retry-btn" id="feedRetryBtn">Повторить</button>
+    </div>
+    <div class="feed-loader" id="feedLoader" style="display:none;"><div class="spinner"></div></div>
+    <div class="feed-end" id="feedEnd" style="display:none;">Вы посмотрели все публикации</div>
+  </div>
+</div>
+
+<div class="screen base-screen off" id="screenProfile">
+  <div class="status-bar">
+    <span class="time" id="igClock2">9:41</span>
+    <span class="icons">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="none"><path d="M8 2.5C10.5 2.5 12.7 3.5 14.3 5.1L15.4 4C13.5 2 10.9 0.8 8 0.8C5.1 0.8 2.5 2 0.6 4L1.7 5.1C3.3 3.5 5.5 2.5 8 2.5Z" fill="var(--text)"/><path d="M8 6C9.4 6 10.6 6.5 11.6 7.4L8 11L4.4 7.4C5.4 6.5 6.6 6 8 6Z" fill="var(--text)"/></svg>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="none"><rect x="0" y="7" width="3" height="5" rx="0.5" fill="var(--text)"/><rect x="5" y="4.5" width="3" height="7.5" rx="0.5" fill="var(--text)"/><rect x="10" y="2" width="3" height="10" rx="0.5" fill="var(--text)"/><rect x="15" y="0" width="3" height="12" rx="0.5" fill="var(--text)"/></svg>
+      <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="var(--text)" opacity="0.5"/><rect x="2.5" y="2.5" width="14" height="7" rx="1.2" fill="var(--text)"/><rect x="21.5" y="4" width="1.5" height="4" rx="0.7" fill="var(--text)" opacity="0.5"/></svg>
+    </span>
+  </div>
+  <div class="ig-topbar">
+    <div style="display:flex;align-items:center;gap:5px;">
+      <span id="myProfileHandle" style="font-size:17px;font-weight:700;color:var(--text);"></span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="var(--text)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="topbar-actions">
+      <div class="icon-btn" id="btnCreateFromProfile">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5v9M7.5 12h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </div>
+      <div class="icon-btn" id="btnProfileMenu">
+        <svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><circle cx="4.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19.5" cy="12" r="1.9"/></svg>
+      </div>
+    </div>
+  </div>
+  <div class="profile-scroll" id="profileScroll">
+    <div class="profile-head">
+      <div class="profile-avatar" id="myProfileAvatar"></div>
+      <div class="profile-stats">
+        <div class="pstat"><div class="n" id="myPostsCount">0</div><div class="l">публикаций</div></div>
+        <div class="pstat clickable" id="myFollowersStat"><div class="n" id="myFollowersCount">0</div><div class="l">подписчиков</div></div>
+        <div class="pstat clickable" id="myFollowingStat"><div class="n" id="myFollowingCount">0</div><div class="l">подписок</div></div>
+      </div>
+    </div>
+    <div class="profile-bio">
+      <div class="profile-name" id="myProfileName"></div>
+      <div class="profile-bio-text" id="myProfileBio"></div>
+    </div>
+    <div class="profile-btn-row">
+      <button class="gray-btn" id="btnEditProfile">Редактировать профиль</button>
+    </div>
+    <div id="myGridWrap"></div>
+  </div>
+</div>
+
+<div class="screen overlay-screen" id="screenCreate">
+  <div class="nav-bar">
+    <div class="icon-btn" data-nav-back>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </div>
+    <div class="nav-title">Новая публикация</div>
+    <button class="nav-done" id="btnPublish" disabled>Поделиться</button>
+  </div>
+  <div class="create-body">
+    <div class="create-photo" id="createPhotoBox">
+      <div class="create-photo-empty" id="createPhotoEmpty">
+        <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.2c.7 0 1.3-.35 1.7-.93l.73-1.1c.38-.57.99-.97 1.68-.97h2.38c.69 0 1.3.4 1.68.97l.73 1.1c.4.58 1 .93 1.7.93h1.2A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-9z"/><circle cx="12" cy="13" r="4"/></svg>
+        <span>Нажмите, чтобы выбрать фото</span>
+      </div>
+    </div>
+    <textarea class="create-caption" id="createCaption" placeholder="Добавьте подпись…" maxlength="2200"></textarea>
+  </div>
+</div>
+
+<div class="screen overlay-screen" id="screenEdit">
+  <div class="nav-bar">
+    <div class="icon-btn" data-nav-back>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-title">Редактировать профиль</div>
+    <button class="nav-done" id="btnSaveProfile">Готово</button>
+  </div>
+  <div class="edit-body">
+    <div class="edit-avatar-wrap">
+      <div class="edit-avatar" id="editAvatarPick">
+        <div id="editAvatarImg" style="position:absolute;inset:0;"></div>
+        <div class="cam-badge">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>
+        </div>
+      </div>
+      <button class="change-photo-btn" id="btnChangePhoto">Изменить фото профиля</button>
+    </div>
+    <div class="edit-section">
+      <div class="edit-field" id="fieldName">
+        <label>Имя</label>
+        <input type="text" id="editName" maxlength="40" autocomplete="off">
+        <div class="ferr">Введите имя</div>
+      </div>
+      <div class="edit-field" id="fieldHandle">
+        <label>Имя пользователя</label>
+        <input type="text" id="editHandle" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="ferr" id="handleErr">Некорректное имя пользователя</div>
+      </div>
+      <div class="edit-field" id="fieldBio">
+        <label>О себе</label>
+        <textarea id="editBio" rows="3" maxlength="150"></textarea>
+        <div class="char-count"><span id="bioCount">0</span>/150</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="screen overlay-screen" id="screenUser">
+  <div class="nav-bar">
+    <div class="icon-btn" data-nav-back>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-title" id="userHandleTitle"></div>
+  </div>
+  <div class="profile-scroll" id="userScroll">
+    <div class="profile-head">
+      <div class="profile-avatar" id="userAvatar"></div>
+      <div class="profile-stats">
+        <div class="pstat"><div class="n" id="userPostsCount">0</div><div class="l">публикаций</div></div>
+        <div class="pstat clickable" id="userFollowersStat"><div class="n" id="userFollowersCount">0</div><div class="l">подписчиков</div></div>
+        <div class="pstat clickable" id="userFollowingStat"><div class="n" id="userFollowingCount">0</div><div class="l">подписок</div></div>
+      </div>
+    </div>
+    <div class="profile-bio">
+      <div class="profile-name" id="userName"></div>
+      <div class="profile-bio-text" id="userBio"></div>
+    </div>
+    <div class="profile-btn-row">
+      <button class="follow-btn" id="btnFollow">Подписаться</button>
+    </div>
+    <div style="height:10px;"></div>
+    <div id="userGridWrap"></div>
+  </div>
+</div>
+
+<div class="screen overlay-screen" id="screenFollowList">
+  <div class="nav-bar">
+    <div class="icon-btn" data-nav-back>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-title" id="followListTitle"></div>
+  </div>
+  <div class="follow-list" id="followListScroll">
+    <div id="followListContainer"></div>
+    <div class="follow-list-empty" id="followListEmpty" style="display:none;"></div>
+    <div class="follow-list-loader" id="followListLoader" style="display:none;"><div class="spinner"></div></div>
+  </div>
+</div>
+
+<div class="screen overlay-screen" id="screenPost">
+  <div class="nav-bar">
+    <div class="icon-btn" data-nav-back>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-title">Комментарии</div>
+  </div>
+  <div class="detail-scroll" id="detailScroll">
+    <div id="detailContent"></div>
+    <div class="comments-list" id="commentsList"></div>
+  </div>
+  <div class="comment-input-bar">
+    <div class="comment-input-avatar" id="commentInputAvatar"></div>
+    <input class="comment-input" id="commentInput" placeholder="Добавить комментарий…" maxlength="1000" autocomplete="off">
+    <button class="comment-send" id="btnSendComment" disabled>Опубликовать</button>
+  </div>
+</div>
+
+<div class="bottom-tabs" id="bottomTabs">
+  <div class="tab-item active" id="tabHome">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 10.2L12 3l9 7.2V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1V10.2z"/></svg>
+  </div>
+  <div class="tab-item" id="tabCreate">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 7.5v9M7.5 12h9" stroke-linecap="round"/></svg>
+  </div>
+  <div class="tab-item" id="tabProfile">
+    <div class="tab-avatar" id="tabAvatar"></div>
+  </div>
+</div>
+
+<div class="sheet-mask" id="sheetMask"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="filePostImage" accept="image/*" style="display:none;">
+<input type="file" id="fileAvatar" accept="image/*" style="display:none;">
+
+<script src="main.js"></script>
+
+<div class="banned-overlay hidden" id="bannedOverlay">
+  <div class="banned-icon">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#FF4B4B" stroke-width="1.8"/><path d="M6.5 6.5l11 11" stroke="#FF4B4B" stroke-width="1.8" stroke-linecap="round"/></svg>
+  </div>
+  <div class="banned-title">Вы заблокированы</div>
+  <div class="banned-reason-label" id="bannedReasonLabel" style="display:none;">Причина</div>
+  <div class="banned-reason" id="bannedReasonText" style="display:none;"></div>
+  <div class="banned-noreason" id="bannedNoReason" style="display:none;">Причина не указана.</div>
+</div>
+
+<div class="autherr-overlay hidden" id="authErrOverlay">
+  <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><path d="M12 9v4M12 16.5v.01" stroke="var(--btn-blue)" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="9.2" stroke="var(--btn-blue)" stroke-width="1.6"/></svg>
+  <div class="autherr-title">Не удалось подключиться</div>
+  <div class="autherr-sub">Проверьте интернет-соединение и попробуйте ещё раз. Ваш аккаунт никуда не делся.</div>
+  <button class="autherr-retry" id="authErrRetryBtn">Повторить</button>
+</div>
+</body>
+</html>

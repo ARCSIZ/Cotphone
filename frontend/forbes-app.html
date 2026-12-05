@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Forbes</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{ margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body{ height:100%; overflow:hidden; background:#0a0a0f; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif; color:#fff; }
+
+.header{
+  position:absolute; top:0; left:0; right:0; z-index:100;
+  height:calc(60px + env(safe-area-inset-top, 0px));
+  padding-top:env(safe-area-inset-top, 0px);
+  display:flex; align-items:center; justify-content:space-between;
+  padding-left:16px; padding-right:16px;
+  background:linear-gradient(180deg,rgba(10,10,15,0.97) 0%,rgba(10,10,15,0.75) 65%,rgba(10,10,15,0) 100%);
+  backdrop-filter:blur(6px);
+}
+.header-title{ font-size:18px; font-weight:800; letter-spacing:.2px; }
+.header-count{
+  font-size:13px; font-weight:700; color:#0a0a0f;
+  background:linear-gradient(135deg,#F5D061,#C9971E);
+  border-radius:12px; padding:4px 11px;
+}
+
+.refresh-dot{
+  width:6px; height:6px; border-radius:50%; background:#34d399;
+  display:inline-block; margin-right:6px;
+  animation:pulse 2s infinite;
+}
+@keyframes pulse{ 0%,100%{ opacity:1; } 50%{ opacity:.3; } }
+
+.list-scroll{
+  position:absolute; inset:0; top:calc(60px + env(safe-area-inset-top, 0px)); overflow-y:auto; -webkit-overflow-scrolling:touch;
+  padding:10px 14px 30px;
+  display:flex; flex-direction:column;
+}
+.list-scroll::-webkit-scrollbar{ display:none; }
+
+.rank-row{
+  display:flex; align-items:center; gap:12px;
+  padding:12px 12px; margin-bottom:8px;
+  border-radius:16px;
+  background:rgba(255,255,255,.045);
+  border:1px solid rgba(255,255,255,.06);
+  transition:background .15s;
+  /* Кликабельность гарантирована сразу — никакой стартовой opacity:0/анимации,
+     которая на медленном рендере (особенно в Telegram in-app WebView) могла
+     ненадолго оставлять строку визуально на месте, но ещё не "осевшей" под тап. */
+}
+.rank-row:active{ background:rgba(255,255,255,.08); }
+
+.rank-row.top1{ background:linear-gradient(135deg,rgba(245,208,97,.14),rgba(201,151,30,.06)); border-color:rgba(245,208,97,.35); }
+.rank-row.top2{ background:linear-gradient(135deg,rgba(210,214,222,.13),rgba(140,146,158,.06)); border-color:rgba(210,214,222,.3); }
+.rank-row.top3{ background:linear-gradient(135deg,rgba(205,140,88,.14),rgba(140,88,45,.06)); border-color:rgba(205,140,88,.3); }
+
+.rank-num{
+  width:28px; flex-shrink:0; text-align:center;
+  font-size:15px; font-weight:800; color:rgba(255,255,255,.55);
+}
+.rank-row.top1 .rank-num{ color:#F5D061; font-size:17px; }
+.rank-row.top2 .rank-num{ color:#D2D6DE; font-size:16px; }
+.rank-row.top3 .rank-num{ color:#CD8C58; font-size:16px; }
+
+.rank-avatar{
+  width:42px; height:42px; border-radius:50%; flex-shrink:0;
+  background:linear-gradient(135deg,#4f8ef7,#7c5cf7);
+  display:flex; align-items:center; justify-content:center;
+  color:#fff; font-size:15px; font-weight:800;
+  overflow:hidden;
+}
+.rank-avatar img{ width:100%; height:100%; object-fit:cover; }
+
+.rank-avatar.no-char{
+  background:rgba(255,255,255,.08);
+  color:rgba(255,255,255,.4);
+}
+
+.rank-info{ min-width:0; flex:1; }
+.rank-name{ font-size:14.5px; font-weight:700; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.rank-sub{ font-size:12px; color:rgba(255,255,255,.45); margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.rank-value{ flex-shrink:0; text-align:right; }
+.rank-usd{ font-size:14.5px; font-weight:800; color:#fff; }
+.rank-usd-sub{ font-size:10.5px; color:rgba(255,255,255,.4); margin-top:1px; }
+
+.empty-hint, .error-hint{
+  /* БАГ БЫЛ ИМЕННО ЗДЕСЬ: без position:absolute эти блоки лежат в обычном
+     потоке документа, а не внутри .list-scroll (у которого inset:0 не
+     распространяется на детей вне его). При opacity:0 (не .visible) они
+     невидимы, но остаются в потоке — начинаются от верха body и своим
+     padding:80px занимают ровно верхнюю ~200px зоны экрана, перекрывая
+     топ-1..5 в списке и перехватывая на себе клики (сам список при этом
+     виден и выглядит кликабельным, потому что рисуется поверх по DOM-
+     порядку, но фактическим получателем pointer-событий в этой зоне был
+     невидимый empty/error-hint). Топ 6-10 оказывались физически ниже этой
+     зоны и поэтому работали. position:fixed + inset:0 + pointer-events:none
+     по умолчанию убирает их из потока и из-под тапа, когда они не .visible. */
+  position:fixed; inset:0; z-index:5; pointer-events:none;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  padding:80px 24px; text-align:center; opacity:0; transition:opacity .3s;
+}
+.empty-hint.visible, .error-hint.visible{ opacity:1; pointer-events:auto; }
+.empty-hint-icon{ font-size:40px; margin-bottom:10px; }
+.empty-hint-text, .error-hint-text{ font-size:14px; color:rgba(255,255,255,.45); font-weight:500; }
+
+.skeleton-row{
+  display:flex; align-items:center; gap:12px;
+  padding:12px 12px; margin-bottom:8px; border-radius:16px;
+  background:rgba(255,255,255,.04);
+}
+.skeleton-circle{ width:42px; height:42px; border-radius:50%; background:rgba(255,255,255,.08); flex-shrink:0; animation:shimmer 1.4s infinite; }
+.skeleton-line{ height:11px; border-radius:6px; background:rgba(255,255,255,.08); animation:shimmer 1.4s infinite; }
+@keyframes shimmer{ 0%,100%{ opacity:.5; } 50%{ opacity:1; } }
+
+.banned-overlay{
+  position:fixed; inset:0; z-index:99999;
+  background:#0A0A0C;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding:32px 28px;
+  color:#fff;
+}
+.banned-overlay.hidden{ display:none; }
+.banned-icon{
+  width:72px; height:72px; border-radius:50%;
+  background:rgba(255,75,75,0.12); border:1.5px solid rgba(255,75,75,0.3);
+  display:flex; align-items:center; justify-content:center;
+  margin-bottom:22px;
+}
+.banned-title{ font-size:21px; font-weight:800; }
+.banned-reason-label{ font-size:12px; font-weight:700; color:rgba(255,255,255,0.4); text-transform:uppercase; letter-spacing:0.05em; margin-top:22px; }
+.banned-reason{
+  font-size:14.5px; line-height:1.5; color:rgba(255,255,255,0.85);
+  margin-top:8px; max-width:300px;
+  background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1);
+  border-radius:14px; padding:14px 16px;
+}
+.banned-noreason{ font-size:13.5px; color:rgba(255,255,255,0.4); margin-top:10px; }
+
+/* ── Activity modal (клик по человеку в Forbes) ─────────────────── */
+.activity-overlay{
+  position:fixed; inset:0; z-index:9000;
+  background:rgba(0,0,0,0.55);
+  display:flex; align-items:flex-end;
+  opacity:0; pointer-events:none;
+  transition:opacity .2s ease;
+}
+.activity-overlay.open{ opacity:1; pointer-events:auto; }
+.activity-sheet{
+  width:100%; max-height:82vh;
+  background:#0d0d13;
+  border-radius:22px 22px 0 0;
+  border:1px solid rgba(255,255,255,.08);
+  border-bottom:none;
+  padding:16px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  transform:translateY(100%);
+  transition:transform .25s cubic-bezier(.32,.72,.35,1);
+  display:flex; flex-direction:column;
+  overflow:hidden;
+}
+.activity-overlay.open .activity-sheet{ transform:translateY(0); }
+.activity-handle{
+  width:36px; height:4px; border-radius:2px;
+  background:rgba(255,255,255,.18);
+  margin:0 auto 14px;
+}
+.activity-head{ display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+.activity-avatar{
+  width:44px; height:44px; border-radius:50%; flex-shrink:0;
+  background:linear-gradient(135deg,#4f8ef7,#7c5cf7);
+  display:flex; align-items:center; justify-content:center;
+  color:#fff; font-size:15px; font-weight:800; overflow:hidden;
+}
+.activity-avatar img{ width:100%; height:100%; object-fit:cover; }
+.activity-name{ font-size:16px; font-weight:800; }
+.activity-sub{ font-size:12.5px; color:rgba(255,255,255,.45); margin-top:1px; }
+.activity-close{
+  margin-left:auto; width:30px; height:30px; border-radius:50%;
+  background:rgba(255,255,255,.06); display:flex; align-items:center; justify-content:center;
+  flex-shrink:0;
+}
+
+.activity-range-row{ display:flex; gap:6px; margin-bottom:14px; }
+.activity-range-btn{
+  flex:1; padding:8px 0; border-radius:11px; text-align:center;
+  font-size:12.5px; font-weight:800; color:rgba(255,255,255,.5);
+  background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.07);
+}
+.activity-range-btn.active{ color:#fff; background:rgba(255,255,255,.12); border-color:rgba(255,255,255,.22); }
+
+.activity-totals{ display:flex; gap:10px; margin-bottom:14px; }
+.activity-total-card{
+  flex:1; border-radius:14px; padding:10px 12px;
+  background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.07);
+}
+.activity-total-label{ font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:rgba(255,255,255,.4); }
+.activity-total-value{ font-size:16px; font-weight:900; margin-top:3px; font-variant-numeric:tabular-nums; }
+.activity-total-value.income{ color:#22C55E; }
+.activity-total-value.expense{ color:#F43F5E; }
+
+.activity-chart-wrap{ position:relative; flex:1; min-height:150px; }
+#activityCanvas{ width:100%; height:100%; display:block; }
+
+.activity-legend{ display:flex; gap:16px; justify-content:center; margin-top:10px; font-size:11.5px; font-weight:700; color:rgba(255,255,255,.55); }
+.activity-legend span{ display:inline-flex; align-items:center; gap:5px; }
+.activity-legend i{ width:8px; height:8px; border-radius:2px; display:inline-block; }
+
+.activity-empty{
+  display:flex; align-items:center; justify-content:center;
+  height:150px; font-size:13px; color:rgba(255,255,255,.4); text-align:center;
+}
+.activity-loading{
+  display:flex; align-items:center; justify-content:center;
+  height:150px;
+}
+.activity-spinner{
+  width:22px; height:22px; border-radius:50%;
+  border:2.5px solid rgba(255,255,255,.15); border-top-color:rgba(255,255,255,.7);
+  animation:spin .7s linear infinite;
+}
+@keyframes spin{ to{ transform:rotate(360deg); } }
+</style>
+</head>
+<body data-page="forbes">
+
+<div class="header">
+  <div style="display:flex;align-items:center;gap:8px;">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="flex-shrink:0">
+      <path d="M12 2l2.6 6.9L22 9l-5.5 4.8L18.2 21 12 17.1 5.8 21l1.7-7.2L2 9l7.4-.1L12 2z" fill="#F5D061"/>
+    </svg>
+    <span class="header-title">Forbes</span>
+  </div>
+  <div style="display:flex;align-items:center;">
+    <span class="refresh-dot" id="refreshDot"></span>
+    <span class="header-count">Топ-10</span>
+  </div>
+</div>
+
+<div class="list-scroll" id="listScroll"></div>
+
+<div class="empty-hint" id="emptyHint">
+  <div class="empty-hint-icon">💰</div>
+  <div class="empty-hint-text">Пока никого нет в рейтинге</div>
+</div>
+
+<div class="error-hint" id="errorHint">
+  <div class="empty-hint-icon">⚠️</div>
+  <div class="error-hint-text">Не удалось загрузить рейтинг</div>
+</div>
+
+<div class="banned-overlay hidden" id="bannedOverlay">
+  <div class="banned-icon">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#FF4B4B" stroke-width="1.8"/><path d="M6.5 6.5l11 11" stroke="#FF4B4B" stroke-width="1.8" stroke-linecap="round"/></svg>
+  </div>
+  <div class="banned-title">Вы заблокированы</div>
+  <div class="banned-reason-label" id="bannedReasonLabel" style="display:none;">Причина</div>
+  <div class="banned-reason" id="bannedReasonText" style="display:none;"></div>
+  <div class="banned-noreason" id="bannedNoReason" style="display:none;">Причина не указана.</div>
+</div>
+
+<div class="activity-overlay" id="activityOverlay">
+  <div class="activity-sheet" id="activitySheet">
+    <div class="activity-handle"></div>
+    <div class="activity-head">
+      <div class="activity-avatar" id="activityAvatar"></div>
+      <div>
+        <div class="activity-name" id="activityName"></div>
+        <div class="activity-sub" id="activitySub"></div>
+      </div>
+      <div class="activity-close" id="activityClose">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+      </div>
+    </div>
+
+    <div class="activity-range-row">
+      <div class="activity-range-btn" data-range="day">День</div>
+      <div class="activity-range-btn active" data-range="week">Неделя</div>
+      <div class="activity-range-btn" data-range="month">Месяц</div>
+    </div>
+
+    <div class="activity-totals">
+      <div class="activity-total-card">
+        <div class="activity-total-label">Заработал</div>
+        <div class="activity-total-value income" id="activityIncome">$0.00</div>
+      </div>
+      <div class="activity-total-card">
+        <div class="activity-total-label">Потратил</div>
+        <div class="activity-total-value expense" id="activityExpense">$0.00</div>
+      </div>
+    </div>
+
+    <div class="activity-chart-wrap" id="activityChartWrap">
+      <canvas id="activityCanvas"></canvas>
+    </div>
+    <div class="activity-legend">
+      <span><i style="background:#22C55E"></i>Баланс растёт</span>
+      <span><i style="background:#F43F5E;border-radius:50%;"></i>Баланс падает</span>
+    </div>
+  </div>
+</div>
+
+<script src="main.js"></script>
+</body>
+</html>

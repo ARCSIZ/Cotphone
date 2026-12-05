@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/bodymovin/5.12.2/lottie.min.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Telegram</title>
+<style>
+*{ margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; user-select:none; }
+html,body{ height:100%; width:100%; overflow:hidden; font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',sans-serif; background:var(--bg); transition:background 0.25s ease; }
+body{ position:relative; background:var(--bg); overflow:hidden; isolation:isolate; contain:layout paint size; }
+
+:root{
+  --bg:#fff; --bg-secondary:#f2f2f7; --bg-elevated:#fff;
+  --text-primary:#000; --text-secondary:#8e8e93;
+  --border:#e5e5ea; --accent:#2AABEE;
+  --input-bg:#f0f0f5; --bubble-in:#f0f0f5; --bubble-out:#e4f4fd; --bubble-out-text:#000;
+  --active-overlay:rgba(0,0,0,0.08); --item-active:#f0f8ff;
+  --status-icon:#000; --day-pill-bg:#e5e5ea; --day-pill-text:#555;
+}
+html.dark{
+  --bg:#000; --bg-secondary:#000; --bg-elevated:#1c1c1e;
+  --text-primary:#fff; --text-secondary:#8e8e93;
+  --border:#2c2c2e; --accent:#2AABEE;
+  --input-bg:#1c1c1e; --bubble-in:#1c1c1e; --bubble-out:#0f4c75; --bubble-out-text:#fff;
+  --active-overlay:rgba(255,255,255,0.08); --item-active:#111318;
+  --status-icon:#fff; --day-pill-bg:#1c1c1e; --day-pill-text:#a0a0a5;
+}
+html.dark body{ background:var(--bg); }
+
+.screen, .nav-bar, .search-bar, .search-input, .status-bar, .chat-item, .bottom-tabs,
+.chat-header, .messages-area, .msg-input-bar, .msg-input-wrap, .msg-input-field,
+.profile-scroll, .profile-header-card, .settings-section, .settings-row,
+.bubble, .msg-day span, .chat-name, .chat-preview, .chat-time, .badge.muted,
+.settings-label, .settings-value, .nav-title, .status-bar .time{
+  transition:background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+.settings-row.row-flash{ background:var(--active-overlay); }
+
+.screen{ position:absolute; inset:0; width:100%; height:100%; max-width:100%; max-height:100%; display:flex; flex-direction:column; background:var(--bg); transition:transform 0.32s cubic-bezier(.4,0,.2,1); will-change:transform; overflow:hidden; backface-visibility:hidden; transform:translateZ(0); z-index:1; }
+.screen.hidden{ transform:translateX(100%) translateZ(0); pointer-events:none; z-index:0; visibility:hidden; }
+.screen.back{ transform:translateX(-28%) translateZ(0); pointer-events:none; z-index:0; }
+.screen.back.settled{ transform:translateX(0) translateZ(0); visibility:hidden; transition:none; }
+
+.status-bar{ height:44px; display:flex; align-items:center; justify-content:space-between; padding:0 18px; flex-shrink:0; }
+.status-bar .time{ font-size:15px; font-weight:600; color:var(--text-primary); }
+.status-bar .icons{ display:flex; gap:5px; align-items:center; }
+html.dark .status-bar .icons svg{ filter:invert(1); }
+
+.nav-bar{ height:52px; display:flex; align-items:center; padding:0 8px; border-bottom:0.5px solid var(--border); flex-shrink:0; position:relative; background:var(--bg); }
+.nav-title{ position:absolute; left:50%; transform:translateX(-50%); font-size:17px; font-weight:600; color:var(--text-primary); white-space:nowrap; }
+.nav-btn{ width:40px; height:40px; display:flex; align-items:center; justify-content:center; border-radius:50%; cursor:pointer; color:var(--accent); font-size:15px; flex-shrink:0; }
+.nav-btn:active{ background:var(--active-overlay); }
+.nav-btn svg{ flex-shrink:0; }
+.nav-right{ margin-left:auto; }
+
+.search-bar{ padding:6px 12px 8px; flex-shrink:0; background:var(--bg); }
+.search-wrap{ position:relative; }
+.search-input-el{ width:100%; height:36px; background:var(--input-bg); border-radius:10px; border:none; outline:none; font-size:16px; color:var(--text-primary); font-family:inherit; padding:0 10px 0 34px; -webkit-user-select:text; user-select:text; }
+.search-input-el::placeholder{ color:var(--text-secondary); }
+.search-icon{ position:absolute; left:10px; top:50%; transform:translateY(-50%); opacity:0.4; pointer-events:none; }
+.search-results{ position:absolute; top:42px; left:0; right:0; background:var(--bg); border:0.5px solid var(--border); border-radius:12px; z-index:20; overflow:hidden; box-shadow:0 4px 20px rgba(0,0,0,0.12); display:none; }
+.search-results.show{ display:block; }
+.search-result-item{ display:flex; align-items:center; padding:10px 14px; gap:10px; cursor:pointer; }
+.search-result-item:active{ background:var(--item-active); }
+.search-result-item:not(:last-child){ border-bottom:0.5px solid var(--border); }
+.search-result-name{ font-size:15px; font-weight:600; color:var(--text-primary); }
+.search-result-handle{ font-size:13px; color:var(--text-secondary); }
+.search-empty{ padding:14px; text-align:center; font-size:14px; color:var(--text-secondary); }
+
+.chats-scroll{ flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; }
+.chats-scroll::-webkit-scrollbar{ display:none; }
+
+.chat-item{ display:flex; align-items:center; padding:10px 12px 10px 16px; gap:12px; cursor:pointer; position:relative; max-width:100%; }
+.chat-item:active{ background:var(--item-active); }
+.chat-item::after{ content:''; position:absolute; bottom:0; left:76px; right:0; height:0.5px; background:var(--border); }
+
+.avatar{ width:54px; height:54px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:600; color:#fff; position:relative; overflow:hidden; }
+.avatar img{ width:100%; height:100%; object-fit:cover; }
+.avatar-online::after{ content:''; position:absolute; bottom:2px; right:2px; width:11px; height:11px; border-radius:50%; background:#4CAF50; border:2px solid var(--bg); }
+
+.chat-main{ flex:1; min-width:0; overflow:hidden; }
+.chat-row1{ display:flex; justify-content:space-between; align-items:center; margin-bottom:3px; }
+.chat-name{ font-size:16px; font-weight:590; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:0 1 auto; min-width:0; }
+.chat-name-wrap{ display:flex; align-items:center; min-width:0; flex:1; }
+.chat-nft-badge{ width:22px; height:22px; margin-left:3px; flex-shrink:0; overflow:hidden; position:relative; top:0.5px; }
+.chat-time{ font-size:13px; color:var(--text-secondary); white-space:nowrap; margin-left:6px; flex-shrink:0; }
+.chat-row2{ display:flex; align-items:center; gap:4px; min-width:0; }
+.chat-preview{ font-size:14.5px; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; }
+.badge{ min-width:20px; height:20px; border-radius:10px; background:var(--accent); color:#fff; font-size:12px; font-weight:600; display:flex; align-items:center; justify-content:center; padding:0 5px; flex-shrink:0; }
+
+.chats-empty{ padding:60px 24px; text-align:center; color:var(--text-secondary); display:none; }
+.chats-empty svg{ margin-bottom:12px; opacity:0.4; }
+.chats-empty p{ font-size:15px; }
+
+.bottom-tabs{ height:56px; background:var(--bg); border-top:0.5px solid var(--border); display:flex; align-items:center; padding-bottom:2px; flex-shrink:0; }
+.tab-item{ flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer; padding-top:6px; color:var(--text-secondary); min-width:0; }
+.tab-item.active{ color:var(--accent); }
+.tab-item:active{ opacity:0.6; }
+.tab-label{ font-size:10px; font-weight:500; }
+.tab-avatar{ width:24px; height:24px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; color:#fff; overflow:hidden; }
+.tab-avatar img{ width:100%; height:100%; object-fit:cover; }
+
+.chat-header{ display:flex; align-items:center; padding:0 8px; height:52px; border-bottom:0.5px solid var(--border); gap:8px; flex-shrink:0; background:var(--bg); }
+.chat-header-avatar{ width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:600; color:#fff; flex-shrink:0; overflow:hidden; }
+.chat-header-avatar img{ width:100%; height:100%; object-fit:cover; }
+.chat-header-info{ flex:1; min-width:0; cursor:pointer; overflow:hidden; }
+.chat-header-name-wrap{ display:flex; align-items:center; min-width:0; }
+.chat-header-name{ font-size:16px; font-weight:600; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:0 1 auto; min-width:0; }
+.chat-header-status{ font-size:13px; color:var(--accent); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.chat-header-status.offline{ color:var(--text-secondary); }
+
+.messages-area{ flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:8px 0; background:var(--bg); -webkit-overflow-scrolling:touch; display:flex; flex-direction:column; }
+.messages-area::-webkit-scrollbar{ display:none; }
+
+.msg-day{ text-align:center; margin:10px 0; flex-shrink:0; }
+.msg-day span{ background:var(--day-pill-bg); color:var(--day-pill-text); font-size:12px; padding:3px 10px; border-radius:8px; }
+
+.msg-wrap{ display:flex; padding:2px 12px; max-width:100%; flex-shrink:0; }
+.msg-wrap.out{ justify-content:flex-end; }
+.msg-wrap.in{ justify-content:flex-start; }
+
+.bubble{ max-width:72%; padding:6px 12px 8px; border-radius:18px; font-size:15px; line-height:1.4; color:var(--text-primary); position:relative; word-break:break-word; overflow-wrap:break-word; }
+.msg-wrap.out .bubble{ background:var(--bubble-out); border-bottom-right-radius:4px; color:var(--bubble-out-text); }
+.msg-wrap.in .bubble{ background:var(--bubble-in); border-bottom-left-radius:4px; }
+.bubble-text{ white-space:pre-wrap; }
+
+.bubble-photo{ max-width:220px; min-width:120px; border-radius:14px; overflow:hidden; cursor:pointer; position:relative; background:var(--bg-secondary); }
+.bubble-photo img{ width:100%; aspect-ratio:4/3; object-fit:cover; display:block; border-radius:14px; transition:filter 0.25s ease, opacity 0.25s ease; }
+.msg-wrap.out .bubble-photo{ margin-left:auto; }
+.bubble-photo.uploading img{ filter:blur(1px) brightness(0.75); }
+.bubble-photo-overlay{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:opacity 0.2s ease; }
+.bubble-photo.uploading .bubble-photo-overlay{ opacity:1; }
+.bubble-photo.failed .bubble-photo-overlay{ opacity:1; pointer-events:auto; cursor:pointer; background:rgba(0,0,0,0.35); }
+.photo-spinner{ width:26px; height:26px; border-radius:50%; border:2.5px solid rgba(255,255,255,0.35); border-top-color:#fff; animation:photoSpin 0.7s linear infinite; }
+@keyframes photoSpin{ to{ transform:rotate(360deg); } }
+.photo-retry{ display:flex; flex-direction:column; align-items:center; gap:4px; color:#fff; font-size:12px; font-weight:600; }
+
+.msg-meta{ display:inline-flex; align-items:center; gap:3px; float:right; margin-left:6px; margin-top:4px; transform:translateY(2px); }
+.msg-time{ font-size:11px; opacity:0.6; white-space:nowrap; }
+.msg-wrap.out .msg-time{ color:var(--bubble-out-text); opacity:0.55; }
+.msg-check{ opacity:0.85; flex-shrink:0; display:inline-flex; align-items:center; }
+.msg-check .tick{ stroke:var(--bubble-out-text); opacity:0.55; transition:stroke 0.25s ease, opacity 0.25s ease; }
+.msg-check .tick-2{ margin-left:-5px; transform:translateX(-5px); opacity:0; transition:opacity 0.25s ease, stroke 0.25s ease, transform 0.25s cubic-bezier(.34,1.4,.64,1); }
+.msg-check.read .tick{ stroke:#6FC6FF; opacity:1; }
+.msg-check.read .tick-2{ opacity:1; transform:translateX(0); }
+html.dark .msg-check.read .tick{ stroke:#7FD1FF; }
+@keyframes checkPop{ 0%{transform:scale(0.7); opacity:0;} 60%{transform:scale(1.1); opacity:1;} 100%{transform:scale(1); opacity:1;} }
+.msg-check.check-pop{ animation:checkPop 0.28s cubic-bezier(.34,1.4,.64,1); }
+
+@keyframes bubbleInOut{ from{opacity:0; transform:translateY(6px) scale(0.85); } 60%{opacity:1;} to{opacity:1; transform:translateY(0) scale(1);} }
+@keyframes bubbleInIn{ from{opacity:0; transform:translateY(6px) scale(0.85); } 60%{opacity:1;} to{opacity:1; transform:translateY(0) scale(1);} }
+.msg-wrap.new-msg .bubble{ animation:bubbleInOut 0.28s cubic-bezier(.2,.9,.32,1.25) both; }
+.msg-wrap.out.new-msg .bubble{ transform-origin:bottom right; animation-name:bubbleInOut; }
+.msg-wrap.in.new-msg .bubble{ transform-origin:bottom left; animation-name:bubbleInIn; }
+.msg-wrap.sending .bubble{ opacity:0.6; }
+.msg-wrap.failed .bubble{ opacity:1; box-shadow:inset 0 0 0 1.5px rgba(229,72,77,0.55); }
+.send-fail-badge{ display:inline-flex; margin-left:4px; cursor:pointer; vertical-align:middle; }
+
+.typing-indicator{ display:flex; align-items:center; gap:4px; padding:10px 16px; flex-shrink:0; opacity:0; animation:typingFadeIn 0.2s ease forwards; }
+.typing-indicator.leaving{ animation:typingFadeOut 0.18s ease forwards; }
+@keyframes typingFadeIn{ from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:translateY(0);} }
+@keyframes typingFadeOut{ from{opacity:1;} to{opacity:0;} }
+.typing-dot{ width:7px; height:7px; border-radius:50%; background:var(--text-secondary); animation:typingBounce 1.2s ease-in-out infinite; }
+.typing-dot:nth-child(2){ animation-delay:0.15s; }
+.typing-dot:nth-child(3){ animation-delay:0.3s; }
+@keyframes typingBounce{0%,80%,100%{transform:translateY(0)}40%{transform:translateY(-6px)}}
+
+.msg-input-bar{ display:flex; align-items:flex-end; padding:6px 8px; border-top:0.5px solid var(--border); gap:6px; background:var(--bg); flex-shrink:0; }
+.msg-input-wrap{ flex:1; background:var(--input-bg); border-radius:20px; padding:8px 14px; min-height:36px; max-height:100px; display:flex; align-items:center; overflow:hidden; }
+.msg-input-field{ flex:1; border:none; background:transparent; outline:none; font-size:16px; color:var(--text-primary); font-family:inherit; resize:none; max-height:84px; line-height:20px; padding:0; -webkit-user-select:text; user-select:text; }
+.msg-input-field::placeholder{ color:var(--text-secondary); }
+.msg-circle-btn{ width:36px; height:36px; border-radius:50%; background:var(--accent); display:flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0; transition:transform 0.15s cubic-bezier(.34,1.5,.64,1); }
+.msg-circle-btn:active{ transform:scale(0.82); }
+@keyframes sendPulse{ 0%{transform:scale(1);} 40%{transform:scale(0.8);} 70%{transform:scale(1.12);} 100%{transform:scale(1);} }
+.msg-circle-btn.pulse{ animation:sendPulse 0.34s cubic-bezier(.34,1.5,.64,1); }
+.msg-attach-btn{ width:36px; height:36px; display:flex; align-items:center; justify-content:center; color:var(--text-secondary); cursor:pointer; flex-shrink:0; }
+
+.profile-scroll{ flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; background:var(--bg-secondary); }
+.profile-scroll::-webkit-scrollbar{ display:none; }
+.profile-header-card{ background:var(--bg-elevated); padding:20px 16px 16px; display:flex; flex-direction:column; align-items:center; margin-bottom:8px; }
+.profile-avatar-big{ width:80px; height:80px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:28px; font-weight:700; color:#fff; background:linear-gradient(135deg,#2AABEE,#1565C0); position:relative; flex-shrink:0; overflow:hidden; cursor:pointer; }
+.profile-avatar-big img{ width:100%; height:100%; object-fit:cover; }
+.profile-avatar-big::after{ content:''; position:absolute; bottom:3px; right:3px; width:14px; height:14px; border-radius:50%; background:#4CAF50; border:2.5px solid var(--bg-elevated); }
+.profile-name{ font-size:20px; font-weight:700; color:var(--text-primary); margin-top:10px; }
+.profile-phone{ font-size:15px; color:var(--text-secondary); margin-top:3px; }
+.profile-username{ font-size:14px; color:var(--accent); margin-top:2px; }
+
+.op-statusbar{ position:absolute; top:0; left:0; right:0; z-index:6; }
+.op-navbar{
+  position:absolute; top:0; left:0; right:0; z-index:6; margin-top:44px;
+  background:transparent; border-bottom-color:transparent;
+  transition:background-color 0.18s ease, border-color 0.18s ease;
+}
+.op-navbar.op-navbar-solid{ background:var(--bg); border-bottom:0.5px solid var(--border); }
+.op-back-btn svg path{ transition:stroke 0.18s ease; }
+.op-navbar-title{ opacity:0; transition:opacity 0.18s ease; }
+.op-navbar.op-navbar-solid .op-navbar-title{ opacity:1; }
+
+.op-scroll{ position:relative; padding-top:0; flex:1; min-height:0; }
+#screenOtherProfile .op-scroll{ padding-bottom:76px; }
+.op-hero{
+  position:relative; width:100%; height:340px; overflow:hidden; flex-shrink:0;
+  background:linear-gradient(135deg,#2AABEE,#1565C0);
+  will-change:transform;
+  
+  contain:layout paint style;
+  transform-origin:top center;
+}
+.op-hero-photo{
+  position:absolute; inset:0; width:100%; height:100%;
+  display:flex; align-items:center; justify-content:center;
+  font-size:96px; font-weight:700; color:#fff;
+  background:linear-gradient(135deg,#2AABEE,#1565C0);
+  transform-origin:center top;
+}
+.op-hero-photo img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.op-hero-fade{
+  position:absolute; left:0; right:0; bottom:0; height:56%;
+  background:linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,0.55) 100%);
+  pointer-events:none;
+}
+.op-hero-info{
+  position:absolute; left:16px; right:16px; bottom:14px; z-index:2;
+  display:flex; flex-direction:column; gap:2px;
+}
+.op-hero-name{ font-size:22px; font-weight:700; color:#fff; text-shadow:0 1px 4px rgba(0,0,0,0.3); }
+.op-hero-sub{ font-size:14px; color:rgba(255,255,255,0.88); text-shadow:0 1px 4px rgba(0,0,0,0.3); }
+
+.op-actions-card{ padding:12px 16px; margin-bottom:8px; }
+.op-actions-row{ display:flex; width:100%; gap:8px; }
+.op-action-btn{
+  flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px;
+  padding:10px 4px; border-radius:12px; background:var(--bg-secondary); cursor:pointer;
+  font-size:12.5px; font-weight:600; color:var(--accent);
+}
+.op-action-btn:active{ background:var(--active-overlay); }
+.op-action-ico{ width:26px; height:26px; display:flex; align-items:center; justify-content:center; }
+.op-bio-card{ padding:12px 16px; }
+
+.settings-section{ background:var(--bg-elevated); margin-bottom:8px; }
+.settings-row{ display:flex; align-items:center; padding:12px 16px; gap:12px; cursor:pointer; position:relative; min-height:50px; }
+.settings-row:not(:last-child)::after{ content:''; position:absolute; bottom:0; left:56px; right:0; height:0.5px; background:var(--border); }
+.settings-row:active{ background:var(--active-overlay); }
+.settings-icon{ width:30px; height:30px; border-radius:8px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.settings-label{ flex:1; font-size:16px; color:var(--text-primary); min-width:0; }
+.settings-value{ font-size:15px; color:var(--text-secondary); white-space:nowrap; max-width:40%; overflow:hidden; text-overflow:ellipsis; }
+
+.profile-nft-badge{
+  display:inline-flex; align-items:center; justify-content:center;
+  width:34px; height:34px; margin-left:3px; vertical-align:middle;
+  position:relative; top:-2px; overflow:hidden;
+}
+.profile-nft-badge-lottie{ width:100%; height:100%; position:relative; }
+.nft-gifts-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:12px; }
+.nft-gift-card{
+  background:var(--bg-elevated); border-radius:14px; padding:10px 10px 11px;
+  display:flex; flex-direction:column; align-items:center; cursor:pointer; position:relative;
+}
+.nft-gift-stage{
+  width:100%; aspect-ratio:1; border-radius:12px; margin-bottom:8px;
+  display:flex; align-items:center; justify-content:center; overflow:hidden;
+  background: radial-gradient(circle at 50% 35%, #33362E 0%, #17181B 78%);
+  position:relative;
+}
+
+.nft-gift-pattern-layer{
+  position:absolute; inset:0; z-index:0;
+  overflow:hidden;
+  pointer-events:none;
+}
+.nft-gift-pattern-layer .nft-pattern-icon{
+  position:absolute;
+  width:10%;
+  transform:translate(-50%,-50%);
+  opacity:0.22;
+}
+.nft-gift-name{ font-size:13px; font-weight:700; color:var(--text-primary); }
+.nft-gift-sub{ font-size:11px; color:var(--text-secondary); margin-top:1px; }
+.nft-gift-worn-tag{
+  position:absolute; top:6px; right:6px; background:rgba(76,175,80,0.16); color:#4CAF50;
+  font-size:9.5px; font-weight:800; padding:2px 6px; border-radius:100px;
+}
+.nft-plush-lottie{ width:84%; height:84%; position:relative; z-index:1; }
+
+.gift-buy-cta{ width:100%; padding:13px; border:none; border-radius:12px; background:var(--accent); color:#fff; font-size:15px; font-weight:700; cursor:pointer; }
+.op-send-gift-bar{ position:fixed; left:0; right:0; bottom:0; padding:10px 16px calc(14px + env(safe-area-inset-bottom)); background:linear-gradient(to top, var(--bg-primary) 60%, transparent); z-index:5; }
+.op-send-gift-bar .gift-buy-cta{ background:#3AC8D8; box-shadow:0 4px 14px rgba(58,200,216,0.35); }
+.gift-action-row{ display:flex; gap:10px; padding:14px 16px 0; }
+.gift-action-btn{ flex:1; display:flex; flex-direction:column; align-items:center; gap:5px; padding:12px 6px; border:none; border-radius:14px; background:var(--bg-elevated); color:var(--text-primary); font-size:12.5px; font-weight:600; cursor:pointer; }
+.gift-action-btn-disabled{ opacity:0.4; cursor:not-allowed; color:var(--text-secondary); }
+.gift-info-row{ display:flex; align-items:center; justify-content:space-between; padding:12px 16px; font-size:15px; color:var(--text-primary); border-bottom:0.5px solid var(--border); }
+.gift-info-row:last-child{ border-bottom:none; }
+.gift-info-row span:first-child{ color:var(--text-secondary); }
+.gift-info-row-owner{ padding-top:10px; padding-bottom:10px; }
+.gift-owner-value{ display:flex; align-items:center; gap:8px; color:var(--accent); font-weight:600; }
+.gift-owner-avatar{ width:26px; height:26px; border-radius:50%; overflow:hidden; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:#fff; flex-shrink:0; }
+.gift-owner-avatar img{ width:100%; height:100%; object-fit:cover; }
+#giftDetailErrorBox:not(:empty){ padding-top:10px; padding-bottom:2px; }
+
+.nft-detail-header{
+  position:relative;
+  padding:88px 20px 26px;
+  display:flex; flex-direction:column; align-items:center;
+  background:
+    radial-gradient(ellipse 140% 90% at 50% 0%, rgba(255,255,255,0.10), transparent 60%),
+    linear-gradient(160deg, #7a2f3d 0%, #5c2230 55%, #451a26 100%);
+  overflow:hidden;
+}
+.nft-detail-stage{ width:190px; height:190px; position:relative; z-index:1; display:flex; align-items:center; justify-content:center; }
+.nft-detail-name{ margin-top:6px; font-size:21px; font-weight:700; color:#fff; position:relative; z-index:1; }
+.nft-detail-edition{ margin-top:2px; font-size:14px; color:rgba(255,255,255,0.65); position:relative; z-index:1; }
+.nft-detail-header .gift-action-row{ width:100%; padding:22px 4px 0; position:relative; z-index:1; }
+.nft-detail-header .gift-action-btn{ background:rgba(255,255,255,0.12); color:#fff; }
+.nft-detail-header .gift-action-btn:active{ background:rgba(255,255,255,0.2); }
+.nft-detail-header .gift-action-btn svg path{ stroke:#fff; }
+
+.nft-detail-header .nft-pattern-layer{
+  position:absolute; inset:0;
+  z-index:0;
+  overflow:hidden;
+  pointer-events:none;
+}
+.nft-detail-header .nft-pattern-layer .nft-pattern-icon{
+  position:absolute;
+  width:10%;
+  transform:translate(-50%,-50%);
+  opacity:0.22;
+}
+
+.gift-upgrade-btn{
+  width:100%; margin-top:10px; padding:12px 16px;
+  display:flex; align-items:center; justify-content:center; gap:8px;
+  background:linear-gradient(135deg,#8E5CF7,#5B3EC4);
+  color:#fff; border:none; border-radius:12px;
+  font-size:15px; font-weight:700; cursor:pointer;
+  position:relative; z-index:1;
+  box-shadow:0 4px 14px rgba(94,54,196,0.35);
+}
+.gift-upgrade-btn:active{ transform:scale(0.98); }
+.gift-upgrade-btn[disabled]{ opacity:0.6; pointer-events:none; }
+
+.upgrade-roulette-overlay{
+  position:fixed; inset:0; z-index:500;
+  background:rgba(10,10,14,0.92);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:22px; padding:24px;
+}
+.upgrade-roulette-overlay.hidden{ display:none; }
+.upgrade-roulette-title{ color:#fff; font-size:16px; font-weight:700; letter-spacing:0.2px; }
+
+.upgrade-roulette-cols{ display:flex; gap:12px; width:100%; max-width:380px; }
+.upgrade-roulette-col{ flex:1; display:flex; flex-direction:column; align-items:center; gap:8px; min-width:0; }
+.upgrade-roulette-col-label{ color:rgba(255,255,255,0.55); font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.4px; }
+
+.upgrade-roulette-strip-wrap{
+  position:relative; width:100%; height:132px; overflow:hidden;
+  border-radius:14px; background:rgba(255,255,255,0.05);
+  border:1px solid rgba(255,255,255,0.08);
+  -webkit-mask-image:linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
+          mask-image:linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
+}
+.upgrade-roulette-strip{
+  position:absolute; left:0; top:0; width:100%;
+  display:flex; flex-direction:column; align-items:center;
+  will-change:transform;
+}
+.upgrade-roulette-item{
+  height:132px; width:100%; flex-shrink:0;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+  box-sizing:border-box; padding:8px;
+}
+.upgrade-roulette-item-swatch{
+  width:52px; height:52px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  overflow:hidden; flex-shrink:0;
+  box-shadow:0 0 0 1px rgba(255,255,255,0.12) inset;
+}
+.upgrade-roulette-item-swatch img{ width:70%; height:70%; object-fit:contain; }
+.upgrade-roulette-item-name{ color:#fff; font-size:12.5px; font-weight:600; text-align:center; line-height:1.25; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.upgrade-roulette-item-pct{ color:rgba(255,255,255,0.5); font-size:11px; }
+
+.upgrade-roulette-result{ display:flex; flex-direction:column; align-items:stretch; gap:10px; width:100%; max-width:340px; }
+.upgrade-roulette-result.hidden{ display:none; }
+.upgrade-roulette-result-row{
+  background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1);
+  border-radius:12px; padding:12px 14px;
+  display:flex; align-items:center; justify-content:space-between;
+  color:#fff; font-size:14px;
+}
+.upgrade-roulette-result-row b{ font-weight:700; }
+.upgrade-roulette-result-row .pct-tag{ color:rgba(255,255,255,0.5); font-size:12.5px; font-weight:600; }
+.upgrade-roulette-done-btn{
+  margin-top:6px; padding:13px; border:none; border-radius:12px;
+  background:#2AABEE; color:#fff; font-size:15px; font-weight:700; cursor:pointer;
+}
+.upgrade-roulette-done-btn:active{ opacity:0.85; }
+.stars-balance-card{ display:flex; flex-direction:column; align-items:center; gap:4px; padding:26px 16px; background:var(--bg-elevated); border-radius:16px; margin:12px 16px 0; }
+.stars-balance-num{ font-size:28px; font-weight:800; color:var(--text-primary); }
+.stars-balance-label{ font-size:12.5px; color:var(--text-secondary); }
+.star-packs-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:0 16px; }
+.star-pack-card{ display:flex; flex-direction:column; align-items:center; gap:6px; padding:16px 8px; background:var(--bg-elevated); border:none; border-radius:14px; cursor:pointer; }
+.star-pack-stars{ font-size:16px; font-weight:800; color:var(--text-primary); display:flex; align-items:center; gap:4px; }
+.star-pack-price{ font-size:12.5px; color:var(--text-secondary); }
+.buy-gift-list{ padding:14px 16px; }
+
+.stars-hero{ display:flex; flex-direction:column; align-items:center; text-align:center; padding:18px 24px 0; }
+.stars-hero-icon{ width:120px; height:120px; margin-bottom:6px; }
+.stars-hero-title{ font-size:22px; font-weight:800; color:var(--text-primary); margin-top:4px; }
+.stars-hero-desc{ font-size:14.5px; line-height:1.35; color:var(--text-secondary); margin-top:8px; }
+.stars-hero-desc a{ color:var(--accent); text-decoration:none; }
+
+.stars-balance-box{ display:flex; flex-direction:column; align-items:center; gap:2px; background:var(--bg-elevated); border-radius:16px; margin:22px 16px 0; padding:20px 16px; }
+.stars-balance-box .stars-balance-row{ display:flex; align-items:center; gap:8px; }
+.stars-balance-box .stars-balance-num{ font-size:26px; font-weight:800; color:var(--text-primary); }
+.stars-buy-btn{ width:calc(100% - 32px); margin:16px auto 0; display:block; padding:14px; border:none; border-radius:12px; background:var(--accent); color:#fff; font-size:16px; font-weight:700; cursor:pointer; }
+.stars-gift-link{ display:flex; align-items:center; justify-content:center; gap:8px; padding:14px 12px; color:var(--accent); font-size:15px; font-weight:600; cursor:pointer; }
+
+.sheet-overlay{ position:absolute; inset:0; background:rgba(0,0,0,0.4); z-index:40; opacity:0; pointer-events:none; transition:opacity .2s ease; }
+.sheet-overlay.open{ opacity:1; pointer-events:auto; }
+.stars-sheet{ position:absolute; left:0; right:0; bottom:0; z-index:41; background:var(--bg); border-radius:18px 18px 0 0; max-height:82%; display:flex; flex-direction:column; transform:translateY(100%); transition:transform .25s cubic-bezier(.32,.72,0,1); box-shadow:0 -4px 24px rgba(0,0,0,0.25); }
+.stars-sheet.open{ transform:translateY(0); }
+.stars-sheet-handle{ width:36px; height:4px; border-radius:100px; background:var(--border); margin:8px auto 4px; flex-shrink:0; }
+.stars-sheet-title{ font-size:13px; font-weight:700; color:var(--accent); text-transform:none; padding:10px 16px 4px; }
+.stars-sheet-scroll{ overflow-y:auto; flex:1; }
+.stars-sheet-row{ display:flex; align-items:center; gap:12px; padding:12px 16px; cursor:pointer; }
+.stars-sheet-row:not(:last-child)::after{ content:''; display:block; }
+.stars-sheet-list{ position:relative; }
+.stars-sheet-list .stars-sheet-row{ position:relative; }
+.stars-sheet-list .stars-sheet-row::before{ content:''; position:absolute; left:16px; right:0; bottom:0; height:0.5px; background:var(--border); }
+.stars-sheet-list .stars-sheet-row:last-child::before{ display:none; }
+.stars-sheet-icon{ width:30px; height:30px; flex-shrink:0; }
+.stars-sheet-count{ flex:1; font-size:16px; font-weight:700; color:var(--text-primary); }
+.stars-sheet-price{ font-size:15px; color:var(--text-secondary); }
+.stars-sheet-terms{ padding:16px 24px 22px; text-align:center; font-size:12.5px; color:var(--text-secondary); line-height:1.4; }
+.stars-sheet-terms a{ color:var(--accent); text-decoration:none; }
+.buy-gift-card{ display:flex; align-items:center; gap:12px; padding:12px; background:var(--bg-elevated); border-radius:14px; margin-bottom:10px; }
+.buy-gift-stage{ width:56px; height:56px; flex-shrink:0; }
+.buy-gift-info{ flex:1; min-width:0; }
+.buy-gift-name{ font-size:15px; font-weight:700; color:var(--text-primary); }
+.buy-gift-sub{ font-size:12.5px; color:var(--text-secondary); margin-top:2px; }
+.buy-gift-btn{ flex-shrink:0; padding:9px 16px; border:none; border-radius:10px; background:var(--accent); color:#fff; font-size:13.5px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:4px; }
+.buy-gift-btn:disabled{ background:var(--bg-secondary); color:var(--text-secondary); cursor:not-allowed; }
+
+.pepe-lottie-static, .pepe-lottie-anim{ position:absolute; inset:0; width:100%; height:100%; }
+.pepe-lottie-static{ object-fit:contain; opacity:1; transition:opacity 0.25s ease; }
+.pepe-lottie-anim{ opacity:0; transition:opacity 0.25s ease; }
+.nft-plush-lottie.pepe-lottie-ready .pepe-lottie-static,
+.profile-nft-badge-lottie.pepe-lottie-ready .pepe-lottie-static{ opacity:0; }
+.nft-plush-lottie.pepe-lottie-ready .pepe-lottie-anim,
+.profile-nft-badge-lottie.pepe-lottie-ready .pepe-lottie-anim{ opacity:1; }
+.dark-toggle{ width:51px; height:31px; border-radius:16px; background:#e5e5ea; position:relative; flex-shrink:0; transition:background 0.2s ease; }
+.dark-toggle.on{ background:#4CAF50; }
+.dark-toggle::after{ content:''; position:absolute; top:2px; left:2px; width:27px; height:27px; border-radius:50%; background:#fff; box-shadow:0 2px 4px rgba(0,0,0,0.2); transition:transform 0.2s cubic-bezier(.4,0,.2,1); }
+.dark-toggle.on::after{ transform:translateX(20px); }
+
+.edit-scroll{ flex:1; min-height:0; overflow-y:auto; background:var(--bg-secondary); }
+.edit-scroll::-webkit-scrollbar{ display:none; }
+.edit-avatar-wrap{ display:flex; flex-direction:column; align-items:center; padding:24px 16px 8px; background:var(--bg-elevated); margin-bottom:8px; }
+.edit-avatar{ width:80px; height:80px; border-radius:50%; background:linear-gradient(135deg,#2AABEE,#1565C0); display:flex; align-items:center; justify-content:center; font-size:28px; font-weight:700; color:#fff; position:relative; overflow:hidden; cursor:pointer; }
+.edit-avatar img{ width:100%; height:100%; object-fit:cover; }
+.edit-avatar-btn{ margin-top:10px; font-size:14px; color:var(--accent); cursor:pointer; }
+.edit-fields{ background:var(--bg-elevated); padding:4px 0; margin-bottom:8px; }
+.edit-field-row{ padding:10px 16px; border-bottom:0.5px solid var(--border); }
+.edit-field-row:last-child{ border-bottom:none; }
+.edit-field-label{ font-size:12px; color:var(--accent); margin-bottom:4px; }
+.edit-field-input{ width:100%; font-size:16px; color:var(--text-primary); background:transparent; border:none; outline:none; font-family:inherit; -webkit-user-select:text; user-select:text; }
+.edit-field-input::placeholder{ color:var(--text-secondary); }
+.edit-save-btn{ margin:0 16px 24px; height:50px; border-radius:14px; background:var(--accent); color:#fff; font-size:16px; font-weight:600; display:flex; align-items:center; justify-content:center; cursor:pointer; border:none; width:calc(100% - 32px); }
+.edit-save-btn:active{ opacity:0.8; }
+.edit-save-btn:disabled{ opacity:0.5; }
+
+#screenOnboard{ background:var(--bg); z-index:10; }
+.onboard-wrap{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:40px 28px; gap:16px; }
+.onboard-logo{ width:80px; height:80px; border-radius:50%; background:linear-gradient(155deg,#2AABEE,#1565C0); display:flex; align-items:center; justify-content:center; margin-bottom:8px; }
+.onboard-logo svg{ width:44px; height:44px; }
+.onboard-title{ font-size:26px; font-weight:700; color:var(--text-primary); text-align:center; }
+.onboard-desc{ font-size:15px; color:var(--text-secondary); text-align:center; line-height:1.5; }
+.onboard-input-wrap{ width:100%; background:var(--input-bg); border-radius:12px; padding:14px 16px; }
+.onboard-input-label{ font-size:12px; color:var(--accent); margin-bottom:6px; font-weight:600; }
+.onboard-input{ width:100%; font-size:16px; color:var(--text-primary); background:transparent; border:none; outline:none; font-family:inherit; -webkit-user-select:text; user-select:text; }
+.onboard-input::placeholder{ color:var(--text-secondary); }
+.onboard-btn{ width:100%; height:52px; border-radius:14px; background:var(--accent); color:#fff; font-size:17px; font-weight:600; border:none; cursor:pointer; margin-top:8px; }
+.onboard-btn:active{ opacity:0.8; }
+.onboard-btn:disabled{ opacity:0.5; }
+.onboard-error{ font-size:13px; color:#FF3B30; text-align:center; min-height:18px; }
+
+#screenLoading{ background:var(--bg); z-index:20; display:flex; align-items:center; justify-content:center; }
+.loading-spinner{ width:40px; height:40px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin 0.8s linear infinite; }
+@keyframes spin{ to{transform:rotate(360deg);} }
+
+.toast{ position:fixed; bottom:80px; left:50%; transform:translateX(-50%) translateY(20px); background:rgba(0,0,0,0.78); color:#fff; font-size:14px; padding:10px 18px; border-radius:22px; z-index:999; opacity:0; transition:opacity 0.2s ease, transform 0.2s ease; pointer-events:none; white-space:nowrap; }
+.toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+.load-more-btn{ text-align:center; padding:12px; font-size:14px; color:var(--accent); cursor:pointer; flex-shrink:0; }
+
+@keyframes fadeIn{ from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+.chat-item{ animation:fadeIn 0.2s ease both; }
+
+.banned-overlay{
+  position:fixed; inset:0; z-index:99999;
+  background:#0A0A0C;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding:32px 28px;
+  color:#fff;
+}
+.banned-overlay.hidden{ display:none; }
+.banned-icon{
+  width:72px; height:72px; border-radius:50%;
+  background:rgba(255,75,75,0.12); border:1.5px solid rgba(255,75,75,0.3);
+  display:flex; align-items:center; justify-content:center;
+  margin-bottom:22px;
+}
+.banned-title{ font-size:21px; font-weight:800; }
+.banned-reason-label{ font-size:12px; font-weight:700; color:rgba(255,255,255,0.4); text-transform:uppercase; letter-spacing:0.05em; margin-top:22px; }
+.banned-reason{
+  font-size:14.5px; line-height:1.5; color:rgba(255,255,255,0.85);
+  margin-top:8px; max-width:300px;
+  background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1);
+  border-radius:14px; padding:14px 16px;
+}
+.banned-noreason{ font-size:13.5px; color:rgba(255,255,255,0.4); margin-top:10px; }
+</style>
+</head>
+<body data-page="telegram">
+
+<div class="screen" id="screenLoading">
+  <div class="loading-spinner"></div>
+</div>
+
+<div class="screen hidden" id="screenOnboard">
+  <div class="status-bar">
+    <span class="time" id="tgClockOnboard">9:41</span>
+    <span class="icons">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="none"><path d="M8 2.5C10.5 2.5 12.7 3.5 14.3 5.1L15.4 4C13.5 2 10.9 0.8 8 0.8C5.1 0.8 2.5 2 0.6 4L1.7 5.1C3.3 3.5 5.5 2.5 8 2.5Z" fill="#000"/><path d="M8 6C9.4 6 10.6 6.5 11.6 7.4L8 11L4.4 7.4C5.4 6.5 6.6 6 8 6Z" fill="#000"/></svg>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="none"><rect x="0" y="7" width="3" height="5" rx="0.5" fill="#000"/><rect x="5" y="4.5" width="3" height="7.5" rx="0.5" fill="#000"/><rect x="10" y="2" width="3" height="10" rx="0.5" fill="#000"/><rect x="15" y="0" width="3" height="12" rx="0.5" fill="#000"/></svg>
+      <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="#000" opacity="0.35"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.2" fill="#000"/><rect x="21.5" y="4" width="1.5" height="4" rx="0.7" fill="#000" opacity="0.4"/></svg>
+    </span>
+  </div>
+  <div class="onboard-wrap">
+    <div class="onboard-logo">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M21 5L2 12.5l7 1M21 5l-5 15-6.5-5.5M21 5L9 13.5m0 0V19l3.5-3" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="onboard-title">Добро пожаловать в Telegram</div>
+    <div class="onboard-desc">Введите имя и уникальное имя пользователя — они будут видны другим людям.</div>
+
+    <div class="onboard-input-wrap">
+      <div class="onboard-input-label">ИМЯ</div>
+      <input class="onboard-input" id="onboardName" type="text" placeholder="Ваше имя" maxlength="40" autocomplete="off">
+    </div>
+
+    <div class="onboard-input-wrap">
+      <div class="onboard-input-label">ИМЯ ПОЛЬЗОВАТЕЛЯ (@ не нужен)</div>
+      <input class="onboard-input" id="onboardHandle" type="text" placeholder="username (4–10 символов)" maxlength="10" autocomplete="off" autocapitalize="none">
+    </div>
+
+    <div class="onboard-error" id="onboardError"></div>
+    <button class="onboard-btn" id="onboardBtn" onclick="submitOnboard()">Начать</button>
+  </div>
+</div>
+
+<div class="screen hidden" id="screenChats">
+  <div class="status-bar">
+    <span class="time" id="tgClock">9:41</span>
+    <span class="icons">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="none"><path d="M8 2.5C10.5 2.5 12.7 3.5 14.3 5.1L15.4 4C13.5 2 10.9 0.8 8 0.8C5.1 0.8 2.5 2 0.6 4L1.7 5.1C3.3 3.5 5.5 2.5 8 2.5Z" fill="#000"/><path d="M8 6C9.4 6 10.6 6.5 11.6 7.4L8 11L4.4 7.4C5.4 6.5 6.6 6 8 6Z" fill="#000"/></svg>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="none"><rect x="0" y="7" width="3" height="5" rx="0.5" fill="#000"/><rect x="5" y="4.5" width="3" height="7.5" rx="0.5" fill="#000"/><rect x="10" y="2" width="3" height="10" rx="0.5" fill="#000"/><rect x="15" y="0" width="3" height="12" rx="0.5" fill="#000"/></svg>
+      <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="#000" opacity="0.35"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.2" fill="#000"/><rect x="21.5" y="4" width="1.5" height="4" rx="0.7" fill="#000" opacity="0.4"/></svg>
+    </span>
+  </div>
+
+  <div class="nav-bar">
+    <div class="nav-btn" onclick="showProfile()">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none"><circle cx="11" cy="11" r="10" stroke="#2AABEE" stroke-width="1.5"/><circle cx="11" cy="8.5" r="3" fill="#2AABEE"/><path d="M4.5 17c0-3.5 2.9-5.5 6.5-5.5s6.5 2 6.5 5.5" stroke="#2AABEE" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </div>
+    <div class="nav-title">Telegram</div>
+    <div class="nav-btn nav-right" onclick="showNewChat()">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none"><path d="M11 4v14M4 11h14" stroke="#2AABEE" stroke-width="2" stroke-linecap="round"/></svg>
+    </div>
+  </div>
+
+  <div class="search-bar">
+    <div class="search-wrap">
+      <svg class="search-icon" width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="6" cy="6" r="5" stroke="#8e8e93" stroke-width="1.5"/><path d="M10 10l2.5 2.5" stroke="#8e8e93" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <input class="search-input-el" id="searchInput" type="text" placeholder="Поиск" autocomplete="off" autocapitalize="none"
+        oninput="onSearchInput()" onfocus="onSearchFocus()" onblur="onSearchBlur()">
+      <div class="search-results" id="searchResults"></div>
+    </div>
+  </div>
+
+  <div class="chats-scroll" id="chatsList">
+    <div class="chats-empty" id="chatsEmpty">
+      <svg width="48" height="48" viewBox="0 0 48 48" fill="none"><path d="M44 23C44 33.9 35 43 24 43C20.2 43 16.6 42 13.5 40.2L4 43L7.1 34C5.1 30.8 4 27 4 23C4 12.1 13 3 24 3C35 3 44 12.1 44 23Z" stroke="#8e8e93" stroke-width="2" stroke-linejoin="round"/></svg>
+      <p>Нет чатов. Найдите друга по @нику!</p>
+    </div>
+  </div>
+
+  <div class="bottom-tabs">
+    <div class="tab-item active">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M4 4h16v12H4z" stroke="#2AABEE" stroke-width="1.5" stroke-linejoin="round" fill="none"/><path d="M8 20h8M12 16v4" stroke="#2AABEE" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <span class="tab-label">Чаты</span>
+    </div>
+    <div class="tab-item">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#8e8e93" stroke-width="1.5"/><circle cx="12" cy="8" r="2.5" stroke="#8e8e93" stroke-width="1.4"/><path d="M6 19c0-3.3 2.7-5 6-5s6 1.7 6 5" stroke="#8e8e93" stroke-width="1.4" stroke-linecap="round"/></svg>
+      <span class="tab-label">Контакты</span>
+    </div>
+    <div class="tab-item" onclick="showProfile()">
+      <div class="tab-avatar" id="tabProfileAvatar" style="background:linear-gradient(135deg,#2AABEE,#1565C0);">?</div>
+      <span class="tab-label">Профиль</span>
+    </div>
+  </div>
+</div>
+
+<div class="screen hidden" id="screenChat">
+  <div class="status-bar">
+    <span class="time" id="tgClock2">9:41</span>
+    <span class="icons">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="none"><path d="M8 2.5C10.5 2.5 12.7 3.5 14.3 5.1L15.4 4C13.5 2 10.9 0.8 8 0.8C5.1 0.8 2.5 2 0.6 4L1.7 5.1C3.3 3.5 5.5 2.5 8 2.5Z" fill="#000"/><path d="M8 6C9.4 6 10.6 6.5 11.6 7.4L8 11L4.4 7.4C5.4 6.5 6.6 6 8 6Z" fill="#000"/></svg>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="none"><rect x="0" y="7" width="3" height="5" rx="0.5" fill="#000"/><rect x="5" y="4.5" width="3" height="7.5" rx="0.5" fill="#000"/><rect x="10" y="2" width="3" height="10" rx="0.5" fill="#000"/><rect x="15" y="0" width="3" height="12" rx="0.5" fill="#000"/></svg>
+      <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="#000" opacity="0.35"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.2" fill="#000"/><rect x="21.5" y="4" width="1.5" height="4" rx="0.7" fill="#000" opacity="0.4"/></svg>
+    </span>
+  </div>
+
+  <div class="chat-header">
+    <div class="nav-btn" onclick="goBack('screenChats')">
+      <svg width="12" height="20" viewBox="0 0 12 20" fill="none"><path d="M10 2L2 10L10 18" stroke="#2AABEE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="chat-header-avatar" id="chatHeaderAvatar" onclick="openOtherProfile()" style="cursor:pointer;"></div>
+    <div class="chat-header-info" onclick="openOtherProfile()" style="cursor:pointer;">
+      <div class="chat-header-name-wrap"><span class="chat-header-name" id="chatHeaderName">Имя</span><span class="chat-nft-badge" id="chatHeaderNftBadge" style="display:none;"></span></div>
+      <div class="chat-header-status" id="chatHeaderStatus">в сети</div>
+    </div>
+    <div class="nav-btn">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none"><circle cx="5" cy="11" r="1.5" fill="#2AABEE"/><circle cx="11" cy="11" r="1.5" fill="#2AABEE"/><circle cx="17" cy="11" r="1.5" fill="#2AABEE"/></svg>
+    </div>
+  </div>
+
+  <div class="messages-area" id="messagesArea"></div>
+
+  <div class="msg-input-bar">
+    <label class="msg-attach-btn" for="photoInput" title="Фото">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48" stroke="#8e8e93" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </label>
+    <input type="file" id="photoInput" accept="image/*" style="display:none" onchange="handlePhotoSelect(event)">
+    <div class="msg-input-wrap">
+      <textarea class="msg-input-field" id="msgInput" placeholder="Сообщение" rows="1"
+        oninput="autoGrowInput(this); notifyTyping()"
+        onkeydown="handleInputKeydown(event)"></textarea>
+    </div>
+    <div class="msg-circle-btn" onclick="sendMessage()">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 9h14M10 3l6 6-6 6" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+  </div>
+</div>
+
+<div class="screen hidden" id="screenOtherProfile">
+  <div class="status-bar op-statusbar" id="opStatusBar">
+    <span class="time" id="tgClockOP">9:41</span>
+    <span class="icons">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="none"><path d="M8 2.5C10.5 2.5 12.7 3.5 14.3 5.1L15.4 4C13.5 2 10.9 0.8 8 0.8C5.1 0.8 2.5 2 0.6 4L1.7 5.1C3.3 3.5 5.5 2.5 8 2.5Z" fill="#000"/><path d="M8 6C9.4 6 10.6 6.5 11.6 7.4L8 11L4.4 7.4C5.4 6.5 6.6 6 8 6Z" fill="#000"/></svg>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="none"><rect x="0" y="7" width="3" height="5" rx="0.5" fill="#000"/><rect x="5" y="4.5" width="3" height="7.5" rx="0.5" fill="#000"/><rect x="10" y="2" width="3" height="10" rx="0.5" fill="#000"/><rect x="15" y="0" width="3" height="12" rx="0.5" fill="#000"/></svg>
+      <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="#000" opacity="0.35"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.2" fill="#000"/><rect x="21.5" y="4" width="1.5" height="4" rx="0.7" fill="#000" opacity="0.4"/></svg>
+    </span>
+  </div>
+  <div class="nav-bar op-navbar" id="opNavBar">
+    <div class="nav-btn op-back-btn" id="opBackBtn" onclick="goBack('screenChat')">
+      <svg width="12" height="20" viewBox="0 0 12 20" fill="none"><path d="M10 2L2 10L10 18" stroke="#2AABEE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-title op-navbar-title" id="otherProfileNavTitle">Профиль</div>
+    <div class="nav-btn"></div>
+  </div>
+  <div class="profile-scroll op-scroll" id="opScroll">
+    <div class="op-hero" id="opHero">
+      <div class="op-hero-photo" id="opHeroPhoto"></div>
+      <div class="op-hero-fade"></div>
+      <div class="op-hero-info">
+        <div class="op-hero-name" id="opHeroName">—<span class="profile-nft-badge" id="otherProfileNftBadge" style="display:none;"></span></div>
+        <div class="op-hero-sub" id="opHeroSub">@—</div>
+      </div>
+    </div>
+    <div class="profile-header-card op-actions-card">
+      <div class="op-actions-row">
+        <div class="op-action-btn" onclick="goBack('screenChat')">
+          <div class="op-action-ico"><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M2 10h16M11 3l7 7-7 7" stroke="#2AABEE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <span>Чат</span>
+        </div>
+        <div class="op-action-btn">
+          <div class="op-action-ico"><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 1a5 5 0 0 0-5 5v3.5L2 12.5v1h14v-1l-2-3V6a5 5 0 0 0-5-5z" stroke="#2AABEE" stroke-width="1.5" stroke-linejoin="round"/><path d="M7 15.5a2 2 0 0 0 4 0" stroke="#2AABEE" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+          <span>Звук</span>
+        </div>
+        <div class="op-action-btn">
+          <div class="op-action-ico"><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M4 2c1 2 1.2 3.6 0.3 4.5-1 1-1.3 2 0 3.3 1.3 1.3 2.3 1 3.3 0 0.9-0.9 2.5-0.7 4.5 0.3 1.4 0.7 2.2 2.5 1.5 3.8-0.7 1.3-2.2 2-4 1.6C5.4 14.4 1.6 10.6 0.7 6.4 0.3 4.6 1 3.1 2.3 2.4 3.6 1.7 3 1 4 2z" fill="#2AABEE"/></svg></div>
+          <span>Звонок</span>
+        </div>
+      </div>
+    </div>
+    <div class="profile-header-card op-bio-card" id="opBioCard" style="display:none;">
+      <div class="profile-phone op-bio-text" id="otherProfileBio" style="min-height:0;"></div>
+    </div>
+    <div class="settings-section">
+      <div class="settings-row" onclick="goBack('screenChat')" style="cursor:pointer;">
+        <div class="settings-icon" style="background:#2AABEE;">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 9h14M10 3l6 6-6 6" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <span class="settings-label">Написать сообщение</span>
+        <svg width="8" height="13" viewBox="0 0 8 13" fill="none"><path d="M1 1l6 5.5L1 12" stroke="#c7c7cc" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </div>
+    </div>
+    <div id="opGiftsSection" style="display:none;">
+      <div style="padding:18px 16px 10px; font-size:13px; font-weight:700; color:var(--text-secondary); text-transform:uppercase;">Подарки</div>
+      <div class="nft-gifts-grid" id="opGiftsGrid" style="padding:0 8px;"></div>
+    </div>
+  </div>
+  <div class="op-send-gift-bar" id="opSendGiftBar" style="display:none;">
+    <button class="gift-buy-cta" onclick="openSendGiftToOtherUser()" id="opSendGiftBtn">Отправить подарок</button>
+  </div>
+</div>
+
+<div class="screen hidden" id="screenProfile">
+  <div class="status-bar" id="pStatusBar">
+    <span class="time" id="tgClock3">9:41</span>
+    <span class="icons">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="none"><path d="M8 2.5C10.5 2.5 12.7 3.5 14.3 5.1L15.4 4C13.5 2 10.9 0.8 8 0.8C5.1 0.8 2.5 2 0.6 4L1.7 5.1C3.3 3.5 5.5 2.5 8 2.5Z" fill="#000"/><path d="M8 6C9.4 6 10.6 6.5 11.6 7.4L8 11L4.4 7.4C5.4 6.5 6.6 6 8 6Z" fill="#000"/></svg>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="none"><rect x="0" y="7" width="3" height="5" rx="0.5" fill="#000"/><rect x="5" y="4.5" width="3" height="7.5" rx="0.5" fill="#000"/><rect x="10" y="2" width="3" height="10" rx="0.5" fill="#000"/><rect x="15" y="0" width="3" height="12" rx="0.5" fill="#000"/></svg>
+      <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="#000" opacity="0.35"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.2" fill="#000"/><rect x="21.5" y="4" width="1.5" height="4" rx="0.7" fill="#000" opacity="0.4"/></svg>
+    </span>
+  </div>
+  <div class="nav-bar op-navbar" id="pNavBar">
+    <div class="nav-btn op-back-btn" onclick="goBack('screenChats')">
+      <svg width="12" height="20" viewBox="0 0 12 20" fill="none"><path d="M10 2L2 10L10 18" stroke="#2AABEE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-title op-navbar-title" id="pNavTitle">Настройки</div>
+    <div class="nav-btn nav-right" onclick="navigate('screenProfile','screenEditProfile')" style="margin-left:auto;">
+      <span style="font-size:15px;color:#2AABEE;">Изменить</span>
+    </div>
+  </div>
+  <div class="profile-scroll op-scroll" id="pScroll">
+    <div class="op-hero" id="pHero" onclick="navigate('screenProfile','screenEditProfile')">
+      <div class="op-hero-photo" id="profileAvatarBig"></div>
+      <div class="op-hero-fade"></div>
+      <div class="op-hero-info">
+        <div class="op-hero-name" id="profileName">—<span class="profile-nft-badge" id="profileNftBadge" style="display:none;"></span></div>
+        <div class="op-hero-sub" id="profileHandle">@—</div>
+      </div>
+    </div>
+    <div class="profile-header-card op-bio-card" id="pBioCard" style="display:none;">
+      <div class="profile-phone op-bio-text" id="profileBio" style="min-height:0;"></div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-row" onclick="navigate('screenProfile','screenEditProfile')">
+        <div class="settings-icon" style="background:#2AABEE;">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 9a3 3 0 100-6 3 3 0 000 6zM3 16c0-3.3 2.7-5 6-5s6 1.7 6 5" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </div>
+        <span class="settings-label">Редактировать профиль</span>
+        <svg width="8" height="13" viewBox="0 0 8 13" fill="none"><path d="M1 1l6 5.5L1 12" stroke="#c7c7cc" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-row" onclick="openBuyGiftScreen()">
+        <div class="settings-icon" style="background:#8E5CF7;">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 2l1.9 3.9L15 7l-3.1 3 0.7 4.3L9 12.3 5.4 14.3 6.1 10 3 7l4.1-1.1L9 2z" fill="#fff"/></svg>
+        </div>
+        <span class="settings-label">Подарки</span>
+        <span class="settings-value" id="profileNftCount"></span>
+        <svg width="8" height="13" viewBox="0 0 8 13" fill="none"><path d="M1 1l6 5.5L1 12" stroke="#c7c7cc" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-row" onclick="openStarsScreen()">
+        <div class="settings-icon" style="background:#F0A93B;">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 1.5l2.2 4.6 5 0.7-3.6 3.5 0.9 5-4.5-2.4-4.5 2.4 0.9-5-3.6-3.5 5-0.7L9 1.5z" fill="#fff"/></svg>
+        </div>
+        <span class="settings-label">Звёзды</span>
+        <span class="settings-value" id="profileStarsCount"></span>
+        <svg width="8" height="13" viewBox="0 0 8 13" fill="none"><path d="M1 1l6 5.5L1 12" stroke="#c7c7cc" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-row" onclick="toggleDarkMode()">
+        <div class="settings-icon" style="background:#1c1c1e;">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M15 10.2A6.5 6.5 0 017.8 3 6.5 6.5 0 1015 10.2z" fill="#fff"/></svg>
+        </div>
+        <span class="settings-label">Тёмная тема</span>
+        <div class="dark-toggle" id="darkToggle"></div>
+      </div>
+    </div>
+
+    <div id="pMyGiftsSection" style="display:none;">
+      <div style="padding:18px 16px 10px; font-size:13px; font-weight:700; color:var(--text-secondary); text-transform:uppercase;">Подарки</div>
+      <div class="nft-gifts-grid" id="pMyGiftsGrid" style="padding:0 8px;"></div>
+    </div>
+  </div>
+</div>
+
+<div class="screen hidden" id="screenGiftDetail">
+  <div class="status-bar" style="position:absolute; top:0; left:0; right:0; z-index:2; color:#fff;">
+    <span class="time" id="tgClockGiftDetail">9:41</span>
+    <span class="icons">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="none"><path d="M8 2.5C10.5 2.5 12.7 3.5 14.3 5.1L15.4 4C13.5 2 10.9 0.8 8 0.8C5.1 0.8 2.5 2 0.6 4L1.7 5.1C3.3 3.5 5.5 2.5 8 2.5Z" fill="#fff"/><path d="M8 6C9.4 6 10.6 6.5 11.6 7.4L8 11L4.4 7.4C5.4 6.5 6.6 6 8 6Z" fill="#fff"/></svg>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="none"><rect x="0" y="7" width="3" height="5" rx="0.5" fill="#fff"/><rect x="5" y="4.5" width="3" height="7.5" rx="0.5" fill="#fff"/><rect x="10" y="2" width="3" height="10" rx="0.5" fill="#fff"/><rect x="15" y="0" width="3" height="12" rx="0.5" fill="#fff"/></svg>
+      <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="#fff" opacity="0.6"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.2" fill="#fff"/><rect x="21.5" y="4" width="1.5" height="4" rx="0.7" fill="#fff" opacity="0.6"/></svg>
+    </span>
+  </div>
+  <div class="nav-bar" style="position:absolute; top:24px; left:0; right:0; z-index:2; background:transparent;">
+    <div class="nav-btn" onclick="closeGiftDetail()">
+      <svg width="12" height="20" viewBox="0 0 12 20" fill="none"><path d="M10 2L2 10L10 18" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-title" style="color:#fff;">Подарок</div>
+    <div class="nav-btn"></div>
+  </div>
+  <div class="profile-scroll">
+    <div class="nft-detail-header">
+      <div class="pepe-stage big nft-detail-stage" id="giftDetailStage"></div>
+      <div class="nft-detail-name" id="giftDetailName">Plush Pepe</div>
+      <div class="nft-detail-edition" id="giftDetailEdition">#1</div>
+
+      <div class="gift-action-row">
+        <button class="gift-action-btn" onclick="openGiftTransferPrompt()">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 10h14M11 4l6 6-6 6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Передать</span>
+        </button>
+        <button class="gift-action-btn" id="giftWearBtn" onclick="toggleWearCurrentGift()">
+          <svg id="giftWearBtnIconWear" width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 10.5l4 4L16 6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg id="giftWearBtnIconUnwear" width="20" height="20" viewBox="0 0 20 20" fill="none" style="display:none;"><path d="M5 5l10 10M15 5L5 15" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="giftWearBtnLabel">Носить</span>
+        </button>
+        <button class="gift-action-btn" onclick="return false;">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 2l1.7 3.6 4 0.6-2.9 2.8 0.7 4-3.5-1.9-3.5 1.9 0.7-4-2.9-2.8 4-0.6L10 2z" stroke-width="1.4" stroke-linejoin="round"/></svg>
+          <span>Продать</span>
+        </button>
+      </div>
+
+      
+      <button class="gift-upgrade-btn" id="giftUpgradeBtn" onclick="startGiftUpgrade()" style="display:none;">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 1.5l2.2 4.6 5 0.7-3.6 3.5 0.9 5-4.5-2.4-4.5 2.4 0.9-5-3.6-3.5 5-0.7L9 1.5z" fill="#fff"/></svg>
+        <span>Улучшить подарок</span>
+      </button>
+    </div>
+
+    <div id="giftDetailErrorBox" style="color:#E5484D; font-size:13px; padding:0 16px;"></div>
+
+    <div class="settings-section" style="margin-top:0;">
+      <div class="gift-info-row gift-info-row-owner">
+        <span>Владелец</span>
+        <span class="gift-owner-value" id="giftDetailOwnerRow">
+          <span class="gift-owner-avatar" id="giftDetailOwnerAvatar"></span>
+          <span id="giftDetailOwnerName">—</span>
+        </span>
+      </div>
+      <div class="gift-info-row"><span>Модель</span><span id="giftDetailModel">None</span></div>
+      <div class="gift-info-row"><span>Узор</span><span id="giftDetailPattern">None</span></div>
+      <div class="gift-info-row"><span>Фон</span><span id="giftDetailBackground">None</span></div>
+      <div class="gift-info-row"><span>Количество</span><span id="giftDetailSupply">—/20</span></div>
+    </div>
+  </div>
+
+  
+  <div class="upgrade-roulette-overlay hidden" id="upgradeRouletteOverlay">
+    <div class="upgrade-roulette-title">Улучшение подарка…</div>
+    <div class="upgrade-roulette-cols" id="upgradeRouletteCols">
+      <div class="upgrade-roulette-col">
+        <div class="upgrade-roulette-col-label">Модель</div>
+        <div class="upgrade-roulette-strip-wrap"><div class="upgrade-roulette-strip" id="rouletteStripModel"></div></div>
+      </div>
+      <div class="upgrade-roulette-col">
+        <div class="upgrade-roulette-col-label">Фон</div>
+        <div class="upgrade-roulette-strip-wrap"><div class="upgrade-roulette-strip" id="rouletteStripBackground"></div></div>
+      </div>
+      <div class="upgrade-roulette-col">
+        <div class="upgrade-roulette-col-label">Узор</div>
+        <div class="upgrade-roulette-strip-wrap"><div class="upgrade-roulette-strip" id="rouletteStripPattern"></div></div>
+      </div>
+    </div>
+    <div class="upgrade-roulette-result hidden" id="upgradeRouletteResult">
+      <div class="upgrade-roulette-result-row" id="rouletteResultModel"></div>
+      <div class="upgrade-roulette-result-row" id="rouletteResultBackground"></div>
+      <div class="upgrade-roulette-result-row" id="rouletteResultPattern"></div>
+      <button class="upgrade-roulette-done-btn" onclick="closeUpgradeRoulette()">Готово</button>
+    </div>
+  </div>
+</div>
+
+<div class="screen hidden" id="screenGiftTransfer">
+  <div class="status-bar">
+    <span class="time" id="tgClockGiftTransfer">9:41</span>
+    <span class="icons">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="none"><path d="M8 2.5C10.5 2.5 12.7 3.5 14.3 5.1L15.4 4C13.5 2 10.9 0.8 8 0.8C5.1 0.8 2.5 2 0.6 4L1.7 5.1C3.3 3.5 5.5 2.5 8 2.5Z" fill="#000"/><path d="M8 6C9.4 6 10.6 6.5 11.6 7.4L8 11L4.4 7.4C5.4 6.5 6.6 6 8 6Z" fill="#000"/></svg>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="none"><rect x="0" y="7" width="3" height="5" rx="0.5" fill="#000"/><rect x="5" y="4.5" width="3" height="7.5" rx="0.5" fill="#000"/><rect x="10" y="2" width="3" height="10" rx="0.5" fill="#000"/><rect x="15" y="0" width="3" height="12" rx="0.5" fill="#000"/></svg>
+      <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="#000" opacity="0.35"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.2" fill="#000"/><rect x="21.5" y="4" width="1.5" height="4" rx="0.7" fill="#000" opacity="0.4"/></svg>
+    </span>
+  </div>
+  <div class="nav-bar">
+    <div class="nav-btn" onclick="goBack('screenGiftDetail')">
+      <svg width="12" height="20" viewBox="0 0 12 20" fill="none"><path d="M10 2L2 10L10 18" stroke="#2AABEE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-title">Передать подарок</div>
+    <div class="nav-btn"></div>
+  </div>
+  <div class="profile-scroll">
+    <div style="padding:14px 16px 4px;">
+      <input type="text" id="giftTransferHandleInput" placeholder="Введите @username получателя"
+        style="width:100%; box-sizing:border-box; padding:12px 14px; border-radius:12px; border:none; background:var(--bg-elevated); color:var(--text-primary); font-size:15px; outline:none;">
+    </div>
+    <div id="giftTransferErrorBox" style="color:#E5484D; font-size:13px; padding:6px 16px 0; min-height:16px;"></div>
+    <div style="padding:14px 16px 4px;">
+      <button class="gift-buy-cta" onclick="submitGiftTransferByHandle()">Передать</button>
+    </div>
+
+    <div style="padding:18px 16px 6px; font-size:13px; font-weight:700; color:var(--text-secondary); text-transform:uppercase;">Или выберите из чатов</div>
+    <div id="giftTransferChatsList"></div>
+    <div id="giftTransferChatsEmpty" style="display:none; padding:30px 24px; text-align:center; font-size:13px; color:var(--text-secondary);">
+      У вас пока нет чатов, чтобы выбрать получателя из списка. Введите @username выше.
+    </div>
+  </div>
+</div>
+
+<div class="screen hidden" id="screenStars">
+  <div class="status-bar">
+    <span class="time" id="tgClockStars">9:41</span>
+    <span class="icons">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="none"><path d="M8 2.5C10.5 2.5 12.7 3.5 14.3 5.1L15.4 4C13.5 2 10.9 0.8 8 0.8C5.1 0.8 2.5 2 0.6 4L1.7 5.1C3.3 3.5 5.5 2.5 8 2.5Z" fill="#000"/><path d="M8 6C9.4 6 10.6 6.5 11.6 7.4L8 11L4.4 7.4C5.4 6.5 6.6 6 8 6Z" fill="#000"/></svg>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="none"><rect x="0" y="7" width="3" height="5" rx="0.5" fill="#000"/><rect x="5" y="4.5" width="3" height="7.5" rx="0.5" fill="#000"/><rect x="10" y="2" width="3" height="10" rx="0.5" fill="#000"/><rect x="15" y="0" width="3" height="12" rx="0.5" fill="#000"/></svg>
+      <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="#000" opacity="0.35"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.2" fill="#000"/><rect x="21.5" y="4" width="1.5" height="4" rx="0.7" fill="#000" opacity="0.4"/></svg>
+    </span>
+  </div>
+  <div class="nav-bar">
+    <div class="nav-btn" onclick="goBack('screenProfile')">
+      <svg width="12" height="20" viewBox="0 0 12 20" fill="none"><path d="M10 2L2 10L10 18" stroke="#2AABEE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-title">Звёзды</div>
+    <div class="nav-btn"></div>
+  </div>
+  <div class="profile-scroll" style="padding-bottom:24px; position:relative;">
+    <div class="stars-hero">
+      <svg class="stars-hero-icon" viewBox="0 0 120 120" fill="none">
+        <path d="M60 12l14 30 33 4.5-24 23 6 33-29-15.5-29 15.5 6-33-24-23 33-4.5L60 12z" fill="#F0A93B"/>
+      </svg>
+      <div class="stars-hero-title">Звёзды Telegram</div>
+      <div class="stars-hero-desc">
+        Звёзды Telegram нужны для оплаты контента и услуг в мини-приложениях. <a href="javascript:void(0)">Подробнее о звёздах ›</a>
+      </div>
+    </div>
+
+    <div class="stars-balance-box">
+      <div class="stars-balance-row">
+        <svg width="26" height="26" viewBox="0 0 18 18" fill="none"><path d="M9 1.5l2.2 4.6 5 0.7-3.6 3.5 0.9 5-4.5-2.4-4.5 2.4 0.9-5-3.6-3.5 5-0.7L9 1.5z" fill="#F0A93B"/></svg>
+        <div class="stars-balance-num" id="starsBalanceNum">0</div>
+      </div>
+      <div class="stars-balance-label">Ваш баланс</div>
+      <button class="stars-buy-btn" onclick="openStarsBuySheet()">Купить звёзды</button>
+      <div class="stars-gift-link" onclick="openBuyGiftScreen()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 2l2.5 5 5.5.8-4 3.9.9 5.5L12 14.7 7.1 17.2l.9-5.5-4-3.9L9.5 7 12 2z" fill="#2AABEE"/></svg>
+        Подарить звёзды друзьям
+      </div>
+    </div>
+  </div>
+
+  
+  <div class="sheet-overlay" id="starsSheetOverlay" onclick="closeStarsBuySheet()"></div>
+  <div class="stars-sheet" id="starsBuySheet">
+    <div class="stars-sheet-handle"></div>
+    <div class="stars-sheet-title">ВЫБЕРИТЕ КОЛИЧЕСТВО</div>
+    <div class="stars-sheet-scroll">
+      <div class="stars-sheet-list" id="starsSheetList"></div>
+      <div class="stars-sheet-terms">Приобретая звёзды, Вы принимаете <a href="javascript:void(0)">условия</a> их покупки и использования.</div>
+    </div>
+  </div>
+</div>
+
+<div class="screen hidden" id="screenBuyGift">
+  <div class="status-bar">
+    <span class="time" id="tgClockBuyGift">9:41</span>
+    <span class="icons">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="none"><path d="M8 2.5C10.5 2.5 12.7 3.5 14.3 5.1L15.4 4C13.5 2 10.9 0.8 8 0.8C5.1 0.8 2.5 2 0.6 4L1.7 5.1C3.3 3.5 5.5 2.5 8 2.5Z" fill="#000"/><path d="M8 6C9.4 6 10.6 6.5 11.6 7.4L8 11L4.4 7.4C5.4 6.5 6.6 6 8 6Z" fill="#000"/></svg>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="none"><rect x="0" y="7" width="3" height="5" rx="0.5" fill="#000"/><rect x="5" y="4.5" width="3" height="7.5" rx="0.5" fill="#000"/><rect x="10" y="2" width="3" height="10" rx="0.5" fill="#000"/><rect x="15" y="0" width="3" height="12" rx="0.5" fill="#000"/></svg>
+      <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="#000" opacity="0.35"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.2" fill="#000"/><rect x="21.5" y="4" width="1.5" height="4" rx="0.7" fill="#000" opacity="0.4"/></svg>
+    </span>
+  </div>
+  <div class="nav-bar">
+    <div class="nav-btn" onclick="closeBuyGift()">
+      <svg width="12" height="20" viewBox="0 0 12 20" fill="none"><path d="M10 2L2 10L10 18" stroke="#2AABEE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-title" id="buyGiftNavTitle">Купить подарок</div>
+    <div class="nav-btn"></div>
+  </div>
+  <div class="profile-scroll">
+    <div class="stars-balance-card" style="margin:12px 16px 0;">
+      <svg width="26" height="26" viewBox="0 0 18 18" fill="none"><path d="M9 1.5l2.2 4.6 5 0.7-3.6 3.5 0.9 5-4.5-2.4-4.5 2.4 0.9-5-3.6-3.5 5-0.7L9 1.5z" fill="#F0A93B"/></svg>
+      <div class="stars-balance-num" id="starsBalanceNum2" style="font-size:20px;">0</div>
+      <div class="stars-balance-label">Баланс</div>
+    </div>
+    <div class="buy-gift-list" id="buyGiftList"></div>
+  </div>
+</div>
+
+<div class="screen hidden" id="screenEditProfile">
+  <div class="status-bar">
+    <span class="time" id="tgClock4">9:41</span>
+    <span class="icons">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="none"><path d="M8 2.5C10.5 2.5 12.7 3.5 14.3 5.1L15.4 4C13.5 2 10.9 0.8 8 0.8C5.1 0.8 2.5 2 0.6 4L1.7 5.1C3.3 3.5 5.5 2.5 8 2.5Z" fill="#000"/></svg>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="none"><rect x="0" y="7" width="3" height="5" rx="0.5" fill="#000"/><rect x="5" y="4.5" width="3" height="7.5" rx="0.5" fill="#000"/><rect x="10" y="2" width="3" height="10" rx="0.5" fill="#000"/><rect x="15" y="0" width="3" height="12" rx="0.5" fill="#000"/></svg>
+    </span>
+  </div>
+  <div class="nav-bar">
+    <div class="nav-btn" onclick="goBack('screenProfile')">
+      <svg width="12" height="20" viewBox="0 0 12 20" fill="none"><path d="M10 2L2 10L10 18" stroke="#2AABEE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-title">Изменить профиль</div>
+  </div>
+  <div class="edit-scroll">
+    <div class="edit-avatar-wrap">
+      <div class="edit-avatar" id="editAvatarPreview" onclick="document.getElementById('editAvatarFile').click()"></div>
+      <div class="edit-avatar-btn" onclick="document.getElementById('editAvatarFile').click()">Изменить фото</div>
+      <input type="file" id="editAvatarFile" accept="image/*" style="display:none" onchange="handleAvatarSelect(event)">
+    </div>
+    <div class="edit-fields">
+      <div class="edit-field-row">
+        <div class="edit-field-label">ИМЯ</div>
+        <input class="edit-field-input" id="editName" type="text" placeholder="Ваше имя" maxlength="40">
+      </div>
+      <div class="edit-field-row">
+        <div class="edit-field-label">ИМЯ ПОЛЬЗОВАТЕЛЯ</div>
+        <input class="edit-field-input" id="editHandle" type="text" placeholder="username" maxlength="10" autocapitalize="none">
+      </div>
+      <div class="edit-field-row">
+        <div class="edit-field-label">О СЕБЕ</div>
+        <input class="edit-field-input" id="editBio" type="text" placeholder="Краткое описание" maxlength="200">
+      </div>
+    </div>
+    <button class="edit-save-btn" id="editSaveBtn" onclick="saveProfile()">Сохранить</button>
+  </div>
+</div>
+
+<div class="screen hidden" id="screenNewChat">
+  <div class="status-bar">
+    <span class="time" id="tgClock5">9:41</span>
+  </div>
+  <div class="nav-bar">
+    <div class="nav-btn" onclick="goBack('screenChats')">
+      <svg width="12" height="20" viewBox="0 0 12 20" fill="none"><path d="M10 2L2 10L10 18" stroke="#2AABEE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-title">Новый чат</div>
+  </div>
+  <div style="padding:16px 16px 8px;">
+    <div style="background:var(--input-bg); border-radius:12px; padding:12px 14px; display:flex; align-items:center; gap:8px;">
+      <span style="color:var(--text-secondary); font-size:15px; white-space:nowrap;">@</span>
+      <input id="newChatHandle" type="text" placeholder="username" maxlength="10" autocapitalize="none"
+        style="flex:1; border:none; background:transparent; outline:none; font-size:16px; color:var(--text-primary); font-family:inherit; -webkit-user-select:text; user-select:text;">
+    </div>
+    <div id="newChatError" style="font-size:13px; color:#FF3B30; margin-top:8px; min-height:18px;"></div>
+    <div id="newChatResults" style="margin-top:8px;"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="main.js"></script>
+
+<div class="banned-overlay hidden" id="bannedOverlay">
+  <div class="banned-icon">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#FF4B4B" stroke-width="1.8"/><path d="M6.5 6.5l11 11" stroke="#FF4B4B" stroke-width="1.8" stroke-linecap="round"/></svg>
+  </div>
+  <div class="banned-title">Вы заблокированы</div>
+  <div class="banned-reason-label" id="bannedReasonLabel" style="display:none;">Причина</div>
+  <div class="banned-reason" id="bannedReasonText" style="display:none;"></div>
+  <div class="banned-noreason" id="bannedNoReason" style="display:none;">Причина не указана.</div>
+</div>
+</body>
+</html>

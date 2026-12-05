@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Админ — USA.gov</title>
+<style>
+
+:root{
+  --bg:#0B0B0C;
+  --surface:#141415;
+  --surface-2:#1C1C1E;
+  --line: rgba(255,255,255,0.10);
+  --line-strong: rgba(255,255,255,0.22);
+  --white:#FFFFFF;
+  --text-dim: rgba(255,255,255,0.58);
+  --text-faint: rgba(255,255,255,0.38);
+  --green:#4EE18C;
+  --red:#FF4B4B;
+  --red-dim: rgba(255,75,75,0.12);
+  --amber:#FFB43C;
+
+  --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --mono: 'SF Mono', 'Courier New', monospace;
+}
+
+*{ margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; user-select:none; }
+html,body{ height:100%; }
+body{
+  font-family:var(--sans);
+  background:var(--bg);
+  color:var(--white);
+  overflow-x:hidden;
+  min-height:100vh;
+  -webkit-font-smoothing:antialiased;
+}
+button, input, textarea{ font-family:inherit; color:inherit; background:none; border:none; }
+button{ cursor:pointer; }
+::-webkit-scrollbar{ display:none; }
+
+.wrap{ max-width:520px; margin:0 auto; padding:0 20px 40px; }
+
+.nav{
+  display:flex; align-items:center; justify-content:space-between;
+  padding:18px 20px 14px; max-width:520px; margin:0 auto;
+  position:sticky; top:0; background:var(--bg); z-index:10;
+}
+.nav-brand{ display:flex; align-items:center; gap:10px; }
+.nav-logo{
+  width:38px; height:38px; border-radius:11px; flex-shrink:0;
+  background:linear-gradient(155deg,#FF4B4B 0%,#8E0F13 100%);
+  display:flex; align-items:center; justify-content:center;
+  border:1px solid rgba(255,255,255,0.08);
+}
+.nav-title-block{ display:flex; flex-direction:column; }
+.nav-title{ font-size:15px; font-weight:800; letter-spacing:-0.01em; }
+.nav-sub{ font-size:10.5px; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.06em; margin-top:1px; }
+.nav-pill{
+  height:34px; padding:0 14px; border-radius:100px; background:var(--surface); border:1px solid var(--line);
+  font-size:12.5px; font-weight:700; display:flex; align-items:center; gap:6px;
+}
+.nav-pill:active{ transform:scale(0.96); }
+.menu-btn{
+  width:38px; height:38px; border-radius:11px; background:var(--surface); border:1px solid var(--line);
+  display:flex; align-items:center; justify-content:center; color:var(--white); flex-shrink:0;
+}
+.menu-btn:active{ transform:scale(0.94); }
+.status-dot{ width:7px; height:7px; border-radius:50%; background:var(--red); position:relative; flex-shrink:0; }
+.status-dot::after{ content:''; position:absolute; inset:-3px; border-radius:50%; background:var(--red); opacity:0.35; animation:pulse 1.8s ease-in-out infinite; }
+@keyframes pulse{ 0%,100%{transform:scale(1);opacity:0.35;} 50%{transform:scale(1.6);opacity:0;} }
+
+.side-overlay{
+  position:fixed; inset:0; background:rgba(0,0,0,0.55); opacity:0; pointer-events:none; transition:opacity 0.25s ease; z-index:70;
+}
+.side-overlay.open{ opacity:1; pointer-events:auto; }
+.side-menu{
+  position:fixed; top:0; bottom:0; left:0; width:78%; max-width:300px; background:var(--bg);
+  border-right:1px solid var(--line); z-index:71; transform:translateX(-100%); transition:transform 0.3s cubic-bezier(.2,1,.3,1);
+  padding:22px 18px; display:flex; flex-direction:column;
+}
+.side-menu.open{ transform:translateX(0); }
+.side-menu-header{ display:flex; align-items:center; gap:10px; padding:0 4px 20px; border-bottom:1px solid var(--line); margin-bottom:16px; }
+.side-menu-title{ font-size:13px; font-weight:800; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.06em; }
+.side-menu-list{ display:flex; flex-direction:column; gap:4px; }
+.side-menu-item{
+  display:flex; align-items:center; gap:12px; padding:13px 12px; border-radius:12px; font-size:14px; font-weight:600;
+  color:var(--text-dim); text-align:left; width:100%;
+}
+.side-menu-item svg{ width:18px; height:18px; flex-shrink:0; }
+.side-menu-item.active{ background:var(--surface); color:var(--white); }
+.side-menu-item:active{ background:var(--surface-2); }
+.tab-count-badge{
+  min-width:18px; height:18px; padding:0 5px; border-radius:9px; margin-left:auto;
+  background:var(--amber); color:#0B0B0C; font-size:10.5px; font-weight:800;
+  display:flex; align-items:center; justify-content:center; flex-shrink:0;
+}
+
+.faction-card{
+  background:var(--surface); border:1.5px solid var(--line); border-radius:18px; padding:16px;
+}
+.faction-card-top{ display:flex; align-items:flex-start; gap:12px; }
+.faction-avatar{
+  width:48px; height:48px; border-radius:50%; flex-shrink:0; overflow:hidden;
+  background:linear-gradient(155deg,#3A3A3C 0%,#0B0B0C 100%); border:1.5px solid var(--line-strong);
+  display:flex; align-items:center; justify-content:center; font-size:17px; font-weight:800;
+}
+.faction-avatar img{ width:100%; height:100%; object-fit:cover; }
+.faction-name{ font-size:15px; font-weight:800; }
+.faction-meta{ font-size:11.5px; color:var(--text-faint); margin-top:2px; }
+.faction-desc{ font-size:12.5px; color:var(--text-dim); margin-top:12px; line-height:1.5; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-wrap; word-break:break-word; }
+.faction-link{ font-size:12px; color:var(--white); text-decoration:underline; text-underline-offset:2px; word-break:break-all; }
+
+.business-card{
+  background:var(--surface); border:1.5px solid var(--line); border-radius:18px; padding:16px;
+}
+.business-card-top{ display:flex; align-items:flex-start; gap:12px; }
+.business-avatar{
+  width:48px; height:48px; border-radius:14px; flex-shrink:0; overflow:hidden;
+  background:linear-gradient(155deg,#3A3A3C 0%,#0B0B0C 100%); border:1.5px solid var(--line-strong);
+  display:flex; align-items:center; justify-content:center; font-size:17px; font-weight:800;
+}
+.business-avatar img{ width:100%; height:100%; object-fit:cover; }
+.business-name{ font-size:15px; font-weight:800; }
+.business-meta{ font-size:11.5px; color:var(--text-faint); margin-top:2px; }
+.business-desc{ font-size:12.5px; color:var(--text-dim); margin-top:12px; line-height:1.5; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-wrap; word-break:break-word; }
+.business-link{ font-size:12px; color:var(--white); text-decoration:underline; text-underline-offset:2px; word-break:break-all; }
+.business-legal-chip{
+  display:inline-flex; align-items:center; gap:5px; font-size:9.5px; font-weight:800; text-transform:uppercase; letter-spacing:.05em;
+  padding:3px 9px; border-radius:100px; margin-top:6px; background:rgba(255,255,255,.08); color:var(--text-dim);
+}
+.business-legal-chip.illegal{ color:#FF6B6B; background:rgba(255,92,92,.12); }
+
+.hero-title{ font-size:28px; font-weight:800; letter-spacing:-0.02em; line-height:1.08; margin-top:18px; }
+.hero-desc{ font-size:13.5px; color:var(--text-dim); line-height:1.55; margin-top:10px; max-width:42ch; }
+
+.stats-strip{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:24px; }
+.stat-card{ background:var(--surface); border:1.5px solid var(--line); border-radius:16px; padding:16px 14px; }
+.stat-card.hot{ border-color:rgba(255,75,75,0.35); background:var(--red-dim); }
+.stat-num{ font-size:21px; font-weight:800; letter-spacing:-0.01em; }
+.stat-card.hot .stat-num{ color:var(--red); }
+.stat-label{ font-size:11px; color:var(--text-dim); margin-top:4px; line-height:1.4; }
+
+.tabs{ display:flex; gap:8px; margin-top:26px; }
+.tab{
+  flex:1; height:38px; border-radius:100px; background:var(--surface); border:1.5px solid var(--line);
+  font-size:12.5px; font-weight:700; color:var(--text-dim); display:flex; align-items:center; justify-content:center; gap:6px;
+}
+.tab.active{ background:var(--white); color:#0B0B0C; border-color:var(--white); }
+.tab .count{ font-size:10.5px; opacity:0.7; }
+
+.list{ margin-top:16px; display:flex; flex-direction:column; gap:10px; }
+.empty-state{
+  margin-top:30px; text-align:center; padding:40px 20px; background:var(--surface); border:1.5px dashed var(--line); border-radius:18px;
+}
+.empty-state svg{ color:var(--text-faint); margin-bottom:12px; }
+.empty-state b{ display:block; font-size:14.5px; font-weight:700; }
+.empty-state span{ display:block; font-size:12.5px; color:var(--text-faint); margin-top:6px; }
+
+.app-card{
+  background:var(--surface); border:1.5px solid var(--line); border-radius:18px; padding:16px; cursor:pointer;
+  transition:border-color 0.15s ease;
+}
+.app-card:active{ border-color:var(--line-strong); }
+.app-card-top{ display:flex; align-items:center; gap:12px; }
+.app-avatar{
+  width:46px; height:46px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(155deg,#3A3A3C 0%,#0B0B0C 100%); border:1.5px solid var(--line-strong);
+  font-size:16px; font-weight:800;
+}
+.app-card-info{ flex:1; min-width:0; }
+.app-card-name{ font-size:14.5px; font-weight:700; }
+.app-card-meta{ font-size:11.5px; color:var(--text-faint); margin-top:2px; }
+.app-status-chip{
+  padding:5px 11px; border-radius:100px; font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.03em; flex-shrink:0;
+}
+.app-status-chip.pending{ background:rgba(255,180,60,0.12); color:var(--amber); border:1px solid rgba(255,180,60,0.3); }
+.app-status-chip.approved{ background:rgba(78,225,140,0.12); color:var(--green); border:1px solid rgba(78,225,140,0.3); }
+.app-status-chip.rejected{ background:var(--red-dim); color:var(--red); border:1px solid rgba(255,75,75,0.3); }
+.app-card-reviewed{ font-size:11.5px; color:var(--text-faint); margin-top:10px; }
+.app-card-reviewed b{ color:var(--text-dim); font-weight:700; }
+.app-card-reason{ font-size:12px; color:var(--red); background:var(--red-dim); border:1px solid rgba(255,75,75,0.25); border-radius:10px; padding:8px 10px; margin-top:8px; line-height:1.4; }
+
+.insta-post-card{ background:var(--surface); border:1.5px solid var(--line); border-radius:18px; padding:14px; display:flex; gap:12px; align-items:flex-start; }
+.insta-post-thumb{ width:64px; height:64px; border-radius:12px; flex-shrink:0; overflow:hidden; background:var(--surface-2); display:flex; align-items:center; justify-content:center; font-size:11px; color:var(--text-faint); }
+.insta-post-thumb img{ width:100%; height:100%; object-fit:cover; }
+.insta-post-body{ flex:1; min-width:0; }
+.insta-post-author{ font-size:13px; font-weight:700; }
+.insta-post-meta{ font-size:11px; color:var(--text-faint); margin-top:2px; }
+.insta-post-caption{ font-size:12.5px; color:var(--text-dim); margin-top:6px; line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:break-word; }
+.insta-post-stats{ font-size:11px; color:var(--text-faint); margin-top:6px; }
+.insta-post-del{ width:34px; height:34px; border-radius:10px; background:var(--red-dim); border:1px solid rgba(255,75,75,0.25); color:var(--red); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.insta-post-del:active{ transform:scale(0.94); }
+
+.log-filters{ margin-top:18px; display:flex; flex-direction:column; gap:8px; }
+.log-filter-select{
+  width:100%; height:44px; padding:0 14px; border-radius:12px; background:var(--surface);
+  border:1.5px solid var(--line); font-size:13px; font-weight:600; color:#fff; appearance:none;
+  background-image:url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3e%3cpath d='M6 9l6 6 6-6'/%3e%3c/svg%3e");
+  background-repeat:no-repeat; background-position:right 12px center; background-size:16px;
+}
+.log-export-btn{
+  width:100%; height:40px; border-radius:12px; background:var(--surface-2); border:1.5px solid var(--line);
+  font-size:12.5px; font-weight:700; color:var(--text-dim); display:flex; align-items:center; justify-content:center; gap:7px; margin-top:2px;
+}
+.log-export-btn:active{ transform:scale(0.97); }
+.app-card-bio{ font-size:12.5px; color:var(--text-dim); margin-top:12px; line-height:1.5; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.app-card-actions{ display:flex; gap:8px; margin-top:14px; }
+.mini-btn{
+  flex:1; height:38px; border-radius:12px; font-size:12.5px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:6px;
+}
+.mini-btn.approve{ background:var(--green); color:#0B0B0C; }
+.mini-btn.reject{ background:var(--surface-2); color:var(--red); border:1.5px solid rgba(255,75,75,0.25); }
+.mini-btn:active{ transform:scale(0.97); }
+.mini-btn svg{ width:14px; height:14px; }
+
+.sheet-overlay{
+  position:fixed; inset:0; background:rgba(0,0,0,0.6); opacity:0; pointer-events:none; transition:opacity 0.25s ease; z-index:50;
+}
+.sheet-overlay.open{ opacity:1; pointer-events:auto; }
+.sheet{
+  position:fixed; left:0; right:0; bottom:0; max-width:520px; margin:0 auto;
+  background:var(--bg); border-radius:24px 24px 0 0; border:1px solid var(--line); border-bottom:none;
+  max-height:86vh; overflow-y:auto; transform:translateY(100%); transition:transform 0.32s cubic-bezier(.2,1,.3,1); z-index:51;
+  padding:14px 20px 34px;
+}
+.sheet.open{ transform:translateY(0); }
+.sheet-handle{ width:36px; height:4px; border-radius:100px; background:var(--line-strong); margin:0 auto 18px; cursor:pointer; }
+.sheet-close-btn{
+  position:absolute; top:14px; right:16px; width:30px; height:30px; border-radius:50%;
+  background:var(--surface-2); display:flex; align-items:center; justify-content:center;
+  color:var(--text-dim); cursor:pointer; z-index:2;
+}
+.sheet-close-btn:active{ transform:scale(0.94); }
+.sheet-header{ display:flex; align-items:center; gap:14px; }
+.sheet-header-info{ flex:1; min-width:0; }
+.sheet-avatar{
+  width:56px; height:56px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(155deg,#3A3A3C 0%,#0B0B0C 100%); border:1.5px solid var(--line-strong); font-size:20px; font-weight:800;
+  overflow:hidden;
+}
+.sheet-avatar img{ width:100%; height:100%; object-fit:cover; }
+.sheet-name{ font-size:19px; font-weight:800; letter-spacing:-0.01em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sheet-case{ font-size:12px; color:var(--text-faint); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.mini-id-card{
+  border-radius:16px; padding:14px 16px;
+  background:linear-gradient(155deg, #1B1B1D 0%, #0B0B0C 65%);
+  border:1.5px solid var(--line-strong);
+}
+.mini-id-top{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.mini-id-brand{ display:flex; align-items:center; gap:8px; }
+.mini-id-seal{ width:22px; height:22px; border-radius:6px; background:var(--white); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.mini-id-brand span{ font-size:9px; font-weight:800; letter-spacing:0.04em; color:var(--text-faint); }
+.mini-id-badge{
+  font-size:9px; font-weight:800; letter-spacing:0.05em; color:var(--amber);
+  background:rgba(255,180,60,0.12); border:1px solid rgba(255,180,60,0.3); border-radius:100px; padding:3px 9px; flex-shrink:0;
+}
+.mini-id-badge.approved{ color:var(--green); background:rgba(78,225,140,0.12); border-color:rgba(78,225,140,0.3); }
+.mini-id-badge.rejected{ color:var(--red); background:var(--red-dim); border-color:rgba(255,75,75,0.3); }
+.mini-id-body{ display:flex; align-items:center; gap:14px; margin-top:14px; }
+.mini-id-photo{
+  width:52px; height:64px; border-radius:8px; background:var(--surface-2); border:1.5px solid var(--line-strong);
+  flex-shrink:0; overflow:hidden; display:flex; align-items:center; justify-content:center; font-size:17px; font-weight:800;
+}
+.mini-id-photo img{ width:100%; height:100%; object-fit:cover; }
+.mini-id-fields{ min-width:0; }
+
+.sheet-detail-grid{ display:flex; flex-direction:column; gap:8px; margin-top:22px; }
+.sheet-detail-row{ display:flex; justify-content:space-between; align-items:flex-start; gap:12px; background:var(--surface); border:1.5px solid var(--line); border-radius:14px; padding:13px 16px; }
+.sheet-detail-k{ font-size:12px; color:var(--text-faint); flex-shrink:0; }
+.sheet-detail-v{ font-size:13px; font-weight:700; text-align:right; line-height:1.4; }
+
+.sheet-actions{ display:flex; gap:10px; margin-top:22px; }
+.sheet-btn{ flex:1; height:50px; border-radius:14px; font-size:14px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:8px; }
+.sheet-btn.approve{ background:var(--green); color:#0B0B0C; }
+.sheet-btn.reject{ background:var(--surface); color:var(--red); border:1.5px solid rgba(255,75,75,0.3); }
+.sheet-btn:active{ transform:scale(0.97); }
+
+.toast{
+  position:fixed; left:50%; bottom:28px; transform:translate(-50%,20px); background:var(--white); color:#0B0B0C;
+  padding:12px 20px; border-radius:100px; font-size:13px; font-weight:700; opacity:0; pointer-events:none;
+  transition:all 0.25s ease; z-index:60; white-space:nowrap;
+}
+.toast.show{ opacity:1; transform:translate(-50%,0); }
+
+.role-badge{
+  padding:4px 10px; border-radius:100px; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.02em;
+  border:1px solid var(--line-strong); color:var(--text-dim); flex-shrink:0; white-space:nowrap;
+}
+.role-badge.tech_admin{ background:rgba(255,75,75,0.14); color:var(--red); border-color:rgba(255,75,75,0.35); }
+.role-badge.owner{ background:rgba(255,180,60,0.14); color:var(--amber); border-color:rgba(255,180,60,0.35); }
+.role-badge.admin{ background:rgba(78,225,140,0.14); color:var(--green); border-color:rgba(78,225,140,0.35); }
+.my-role-pill{ display:flex; align-items:center; gap:6px; }
+
+.search-bar{
+  display:flex; align-items:center; gap:10px; background:var(--surface); border:1.5px solid var(--line);
+  border-radius:14px; padding:12px 16px; margin-top:18px;
+}
+.search-bar svg{ flex-shrink:0; color:var(--text-faint); }
+.search-bar input{ flex:1; font-size:14px; background:none; border:none; color:var(--white); }
+.search-bar input::placeholder{ color:var(--text-faint); }
+
+.player-card{
+  background:var(--surface); border:1.5px solid var(--line); border-radius:18px; padding:16px; cursor:pointer;
+  transition:border-color 0.15s ease;
+}
+.player-card:active{ border-color:var(--line-strong); }
+.player-card-top{ display:flex; align-items:flex-start; gap:12px; }
+.player-avatar{
+  width:44px; height:44px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(155deg,#3A3A3C 0%,#0B0B0C 100%); border:1.5px solid var(--line-strong); font-size:15px; font-weight:800;
+  overflow:hidden;
+}
+.player-info{ flex:1; min-width:0; }
+.player-name{ font-size:14.5px; font-weight:700; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.player-name .name-text{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }
+.player-name .banned-tag{ font-size:10px; font-weight:800; color:var(--red); background:var(--red-dim); border:1px solid rgba(255,75,75,0.3); border-radius:100px; padding:2px 8px; flex-shrink:0; }
+.player-meta{ font-size:11.5px; color:var(--text-faint); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.player-card-side{ flex-shrink:0; display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+.player-balance{ font-family:var(--mono); font-size:14px; font-weight:700; color:var(--green); flex-shrink:0; text-align:right; white-space:nowrap; }
+.player-balance small{ display:block; font-family:var(--sans); font-size:10px; color:var(--text-faint); font-weight:600; margin-top:1px; }
+
+.action-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:18px; }
+.action-tile{
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;
+  background:var(--surface); border:1.5px solid var(--line); border-radius:16px; padding:16px 10px;
+  font-size:12.5px; font-weight:700; text-align:center; color:var(--text-dim);
+}
+.action-tile:active{ transform:scale(0.97); }
+.action-tile svg{ width:20px; height:20px; }
+.action-tile.danger{ color:var(--red); border-color:rgba(255,75,75,0.25); }
+.action-tile.warn{ color:var(--amber); border-color:rgba(255,180,60,0.25); }
+.action-tile.positive{ color:var(--green); border-color:rgba(78,225,140,0.25); }
+.action-tile:disabled{ opacity:0.35; pointer-events:none; }
+
+.inline-form{ display:flex; gap:8px; margin-top:14px; }
+.inline-form input{
+  flex:1; background:var(--surface); border:1.5px solid var(--line); border-radius:12px; padding:12px 14px;
+  font-size:14px; color:var(--white);
+}
+.inline-form input::placeholder{ color:var(--text-faint); }
+.inline-form button{
+  height:44px; padding:0 18px; border-radius:12px; background:var(--white); color:#0B0B0C; font-size:13px; font-weight:800; flex-shrink:0;
+}
+.inline-form button:active{ transform:scale(0.96); }
+.inline-form button:disabled{ opacity:0.4; }
+.money-presets{ display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; }
+.money-preset-btn{
+  height:32px; padding:0 12px; border-radius:100px; background:var(--surface-2);
+  border:1.5px solid var(--line); font-size:12px; font-weight:700; color:var(--green);
+}
+.money-preset-btn.neg{ color:var(--red); }
+.money-preset-btn:active{ transform:scale(0.94); background:var(--surface); }
+
+.audit-header{ padding:14px 0 4px; border-bottom:1px solid var(--line); margin-bottom:14px; }
+.audit-header-tags{ display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+.audit-balance{ font-size:22px; font-weight:800; margin-top:10px; }
+.audit-section{ margin-bottom:18px; }
+.audit-section-title{ font-size:12px; font-weight:800; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:8px; }
+.audit-row{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); font-size:12.5px; }
+.audit-row:last-child{ border-bottom:none; }
+.audit-row span:first-child{ color:var(--text-dim); flex:1; min-width:0; }
+.audit-row-time{ color:var(--text-faint); font-size:11px; flex-shrink:0; }
+.audit-empty{ font-size:12.5px; color:var(--text-faint); padding:6px 0; }
+.audit-stats-row{ display:flex; gap:10px; }
+.audit-stat{ flex:1; background:var(--surface); border:1.5px solid var(--line); border-radius:14px; padding:12px; text-align:center; }
+.audit-stat b{ display:block; font-size:20px; font-weight:800; }
+.audit-stat span{ display:block; font-size:10.5px; color:var(--text-faint); margin-top:2px; text-transform:uppercase; letter-spacing:0.04em; }
+
+.role-option-row{
+  display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--surface);
+  border:1.5px solid var(--line); border-radius:14px; padding:13px 16px; margin-top:8px;
+}
+.role-option-btn{ height:34px; padding:0 14px; border-radius:10px; background:var(--surface-2); border:1.5px solid var(--line); font-size:12px; font-weight:700; }
+.role-option-btn:active{ transform:scale(0.95); }
+.role-option-btn.danger{ color:var(--red); }
+
+.char-mini-row{
+  display:flex; align-items:center; gap:10px; background:var(--surface); border:1.5px solid var(--line);
+  border-radius:14px; padding:12px 14px; margin-top:8px;
+}
+.char-mini-row .app-card-info{ flex:1; }
+.char-mini-del{ width:34px; height:34px; border-radius:10px; background:var(--red-dim); color:var(--red); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.char-mini-del:active{ transform:scale(0.94); }
+
+.log-row{ background:var(--surface); border:1.5px solid var(--line); border-radius:14px; padding:13px 16px; margin-bottom:8px; }
+.log-row-top{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.log-action{ font-size:12.5px; font-weight:700; }
+.log-time{ font-size:11px; color:var(--text-faint); font-family:var(--mono); flex-shrink:0; }
+.log-detail{ font-size:12px; color:var(--text-dim); margin-top:5px; line-height:1.5; }
+.log-actor{ font-size:11px; color:var(--text-faint); margin-top:4px; }
+
+.confirm-overlay{
+  position:fixed; inset:0; background:rgba(0,0,0,0.65); z-index:80; display:flex; align-items:center; justify-content:center;
+  opacity:0; pointer-events:none; transition:opacity 0.2s ease; padding:20px;
+}
+.confirm-overlay.open{ opacity:1; pointer-events:auto; }
+.confirm-box{
+  background:var(--surface); border:1.5px solid var(--line-strong); border-radius:20px; padding:22px; max-width:340px; width:100%;
+  transform:scale(0.94); transition:transform 0.2s ease;
+}
+.confirm-overlay.open .confirm-box{ transform:scale(1); }
+.confirm-title{ font-size:16px; font-weight:800; }
+.confirm-desc{ font-size:13px; color:var(--text-dim); margin-top:8px; line-height:1.5; }
+.confirm-actions{ display:flex; gap:10px; margin-top:18px; }
+.confirm-actions button{ flex:1; height:44px; border-radius:12px; font-size:13.5px; font-weight:700; }
+.confirm-cancel{ background:var(--surface-2); color:var(--text-dim); }
+.confirm-ok{ background:var(--red); color:#fff; }
+.confirm-ok:active, .confirm-cancel:active{ transform:scale(0.96); }
+
+.maint-status-card{ background:var(--surface); border:1.5px solid var(--line); border-radius:18px; padding:18px; margin-top:20px; }
+.maint-status-row{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.maint-status-label{ font-size:11.5px; font-weight:700; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.05em; }
+.maint-status-value{ font-size:16px; font-weight:800; margin-top:4px; }
+.maint-status-value.on{ color:var(--amber); }
+.maint-status-value.off{ color:var(--green); }
+.maint-status-meta{ font-size:12px; color:var(--text-dim); margin-top:12px; padding-top:12px; border-top:1px solid var(--line); line-height:1.5; }
+
+.maint-toggle{ position:relative; display:inline-block; width:50px; height:30px; flex-shrink:0; }
+.maint-toggle input{ opacity:0; width:0; height:0; }
+.maint-toggle-slider{
+  position:absolute; cursor:pointer; inset:0; background:var(--surface-2);
+  border:1.5px solid var(--line-strong); border-radius:100px; transition:background 0.2s ease, border-color 0.2s ease;
+}
+.maint-toggle-slider::before{
+  content:''; position:absolute; width:22px; height:22px; left:3px; top:3px;
+  background:#fff; border-radius:50%; transition:transform 0.2s ease;
+}
+.maint-toggle input:checked + .maint-toggle-slider{ background:var(--amber); border-color:var(--amber); }
+.maint-toggle input:checked + .maint-toggle-slider::before{ transform:translateX(20px); }
+
+.maint-msg-field{ margin-top:16px; }
+.maint-msg-label{ font-size:11.5px; font-weight:700; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:8px; }
+.maint-msg-field textarea{
+  width:100%; background:var(--surface); border:1.5px solid var(--line); border-radius:14px; padding:12px 14px;
+  color:var(--white); font-size:13.5px; font-family:inherit; resize:none; line-height:1.5;
+}
+.maint-msg-field textarea:focus{ outline:none; border-color:var(--line-strong); }
+.maint-save-btn{
+  width:100%; height:46px; border-radius:13px; background:var(--amber); color:#0B0B0C;
+  font-size:14px; font-weight:800; margin-top:12px;
+}
+.maint-save-btn:active{ transform:scale(0.98); }
+.maint-save-btn:disabled{ opacity:0.5; }
+
+</style>
+</head>
+<body data-page="admin">
+
+<div class="nav">
+  <button class="menu-btn" id="menuBtn">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+  <div class="nav-title" id="navViewTitle">Админ</div>
+  <div class="nav-pill my-role-pill" id="myStatsBtn"><span class="status-dot"></span><span id="myRoleLabel">—</span></div>
+</div>
+
+<div class="side-overlay" id="sideOverlay"></div>
+<div class="side-menu" id="sideMenu">
+  <div class="side-menu-header">
+    <div class="side-menu-title">Меню</div>
+  </div>
+  <div class="side-menu-list">
+    <button class="side-menu-item active" data-view="applications">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M9 12l2 2 4-4M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      Анкеты
+    </button>
+    <button class="side-menu-item" data-view="players">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Игроки
+    </button>
+    <button class="side-menu-item" data-view="factions">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-4a2 2 0 014 0v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Фракции
+      <span class="tab-count-badge" id="factionPendingBadge" style="display:none;">0</span>
+    </button>
+    <button class="side-menu-item" data-view="crimeFactions">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M12 2a5 5 0 015 5v3H7V7a5 5 0 015-5zM5 10h14l1 10a2 2 0 01-2 2H6a2 2 0 01-2-2l1-10z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Криминальные фракции
+      <span class="tab-count-badge" id="crimeFactionPendingBadge" style="display:none;">0</span>
+    </button>
+    <button class="side-menu-item" data-view="business">
+      <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="8" width="18" height="12" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 8V6a2 2 0 012-2h4a2 2 0 012 2v2" stroke="currentColor" stroke-width="1.7"/><path d="M3 13h18" stroke="currentColor" stroke-width="1.7"/></svg>
+      Бизнесы
+      <span class="tab-count-badge" id="businessPendingBadge" style="display:none;">0</span>
+    </button>
+    <button class="side-menu-item" data-view="licenses">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M9 12l2 2 4-4M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      Лицензии
+      <span class="tab-count-badge" id="licensePendingBadge" style="display:none;">0</span>
+    </button>
+    <button class="side-menu-item" data-view="instagram">
+      <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.7"/><circle cx="17.5" cy="6.5" r="1.2" fill="currentColor"/></svg>
+      Instagram
+    </button>
+    <button class="side-menu-item" data-view="darknet">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M12 2a5 5 0 015 5v3H7V7a5 5 0 015-5zM5 10h14l1 10a2 2 0 01-2 2H6a2 2 0 01-2-2l1-10z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Даркнет
+    </button>
+    <button class="side-menu-item" data-view="log" id="menuLogBtn">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M12 8v4l3 3M22 12a10 10 0 11-20 0 10 10 0 0120 0z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Журнал действий
+    </button>
+    <button class="side-menu-item" data-view="maintenance" id="menuMaintenanceBtn" style="display:none;">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M14.7 6.3a4 4 0 0 1-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 1 5.4-5.4l-2.6 2.6-2-2 2.6-2.6z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      Тех. работы
+    </button>
+  </div>
+</div>
+
+<div class="view" id="view-applications">
+  <div class="wrap">
+    <div class="hero-title">Заявки<br>на рассмотрении</div>
+    <div class="hero-desc">Все анкеты, поданные через USA.gov, поступают сюда в реальном времени. Одобряйте, отклоняйте или удаляйте персонажей.</div>
+
+    <div class="stats-strip">
+      <div class="stat-card hot">
+        <div class="stat-num" id="statPending">0</div>
+        <div class="stat-label">Ожидают</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" id="statApproved">0</div>
+        <div class="stat-label">Одобрено</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" id="statRejected">0</div>
+        <div class="stat-label">Отклонено</div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="pending">Ожидают <span class="count" id="cPending">0</span></button>
+      <button class="tab" data-tab="approved">Одобрено <span class="count" id="cApproved">0</span></button>
+      <button class="tab" data-tab="rejected">Отклонено <span class="count" id="cRejected">0</span></button>
+    </div>
+
+    <div class="list" id="list"></div>
+  </div>
+</div>
+
+<div class="view" id="view-players" style="display:none;">
+  <div class="wrap">
+    <div class="hero-title">Игроки</div>
+    <div class="hero-desc">Поиск по нику, юзернейму или Telegram ID. Управление балансом, банами и ролями.</div>
+    <div class="search-bar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M21 21l-4.3-4.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input type="text" id="playerSearchInput" placeholder="Поиск: ник, @username, Telegram ID…">
+    </div>
+    <div class="list" id="playersList"></div>
+  </div>
+</div>
+
+<div class="view" id="view-factions" style="display:none;">
+  <div class="wrap">
+    <div class="hero-title">Фракции</div>
+    <div class="hero-desc">Заявки на создание фракций и активные фракции. Одобренные фракции появляются у игроков в разделе «Фракции».</div>
+
+    <div class="stats-strip">
+      <div class="stat-card hot">
+        <div class="stat-num" id="fStatPending">0</div>
+        <div class="stat-label">Заявки</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" id="fStatApproved">0</div>
+        <div class="stat-label">Активные</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" id="fStatRejected">0</div>
+        <div class="stat-label">Отклонено</div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-ftab="pending">Заявки <span class="count" id="fcPending">0</span></button>
+      <button class="tab" data-ftab="approved">Активные <span class="count" id="fcApproved">0</span></button>
+      <button class="tab" data-ftab="rejected">Отклонено <span class="count" id="fcRejected">0</span></button>
+    </div>
+
+    <div class="list" id="factionsList"></div>
+  </div>
+</div>
+
+<div class="view" id="view-crimeFactions" style="display:none;">
+  <div class="wrap">
+    <div class="hero-title">Криминальные фракции</div>
+    <div class="hero-desc">Заявки на создание банд и активные банды из даркнета. Одобренные банды появляются у игроков в разделе «Фракции» даркнета.</div>
+
+    <div class="stats-strip">
+      <div class="stat-card hot">
+        <div class="stat-num" id="cfStatPending">0</div>
+        <div class="stat-label">Заявки</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" id="cfStatApproved">0</div>
+        <div class="stat-label">Активные</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" id="cfStatRejected">0</div>
+        <div class="stat-label">Отклонено</div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-cftab="pending">Заявки <span class="count" id="cfcPending">0</span></button>
+      <button class="tab" data-cftab="approved">Активные <span class="count" id="cfcApproved">0</span></button>
+      <button class="tab" data-cftab="rejected">Отклонено <span class="count" id="cfcRejected">0</span></button>
+    </div>
+
+    <div class="list" id="crimeFactionsList"></div>
+  </div>
+</div>
+
+<div class="view" id="view-business" style="display:none;">
+  <div class="wrap">
+    <div class="hero-title">Бизнесы</div>
+    <div class="hero-desc">Заявки на открытие бизнеса и действующие компании из приложения Business. Одобренные бизнесы сразу открываются владельцу.</div>
+
+    <div class="stats-strip">
+      <div class="stat-card hot">
+        <div class="stat-num" id="bStatPending">0</div>
+        <div class="stat-label">Заявки</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" id="bStatApproved">0</div>
+        <div class="stat-label">Активные</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" id="bStatRejected">0</div>
+        <div class="stat-label">Отклонено</div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-btab="pending">Заявки <span class="count" id="bcPending">0</span></button>
+      <button class="tab" data-btab="approved">Активные <span class="count" id="bcApproved">0</span></button>
+      <button class="tab" data-btab="rejected">Отклонено <span class="count" id="bcRejected">0</span></button>
+    </div>
+
+    <div class="list" id="businessList"></div>
+  </div>
+</div>
+
+<div class="view" id="view-licenses" style="display:none;">
+  <div class="wrap">
+    <div class="hero-title">Лицензии</div>
+    <div class="hero-desc">Заявки на лицензии на оружие и броню, поданные игроками от лица одобренных персонажей.</div>
+
+    <div class="stats-strip">
+      <div class="stat-card hot">
+        <div class="stat-num" id="licStatPending">0</div>
+        <div class="stat-label">Заявки</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" id="licStatApproved">0</div>
+        <div class="stat-label">Одобрено</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" id="licStatRejected">0</div>
+        <div class="stat-label">Отклонено</div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-lictab="pending">Заявки <span class="count" id="licPending">0</span></button>
+      <button class="tab" data-lictab="approved">Одобрено <span class="count" id="licApproved">0</span></button>
+      <button class="tab" data-lictab="rejected">Отклонено <span class="count" id="licRejected">0</span></button>
+    </div>
+
+    <div class="tabs" style="margin-top:10px;">
+      <button class="tab active" data-lictype="all">Все</button>
+      <button class="tab" data-lictype="weapon">Оружие</button>
+      <button class="tab" data-lictype="armor">Броня</button>
+    </div>
+
+    <div class="list" id="licensesList"></div>
+  </div>
+</div>
+
+<div class="view" id="view-instagram" style="display:none;">
+  <div class="wrap">
+    <div class="hero-title">Instagram</div>
+    <div class="hero-desc">Модерация постов игроков. Удаление необратимо и логируется в журнал и в Telegram-группу администрации.</div>
+    <div class="search-bar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M21 21l-4.3-4.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input type="text" id="instaSearchInput" placeholder="Поиск: автор, @юзернейм, текст поста…">
+    </div>
+    <div class="list" id="instaPostsList"></div>
+  </div>
+</div>
+
+<div class="view" id="view-darknet" style="display:none;">
+  <div class="wrap">
+    <div class="hero-title">Даркнет</div>
+    <div class="hero-desc">Модерация объявлений на витрине даркнета. Удаление необратимо и логируется в журнал и в Telegram-группу администрации.</div>
+    <div class="search-bar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M21 21l-4.3-4.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input type="text" id="darknetSearchInput" placeholder="Поиск: название, продавец, @юзернейм…">
+    </div>
+    <div class="list" id="darknetListingsList"></div>
+  </div>
+</div>
+
+<div class="view" id="view-log" style="display:none;">
+  <div class="wrap">
+    <div class="hero-title">Журнал<br>действий</div>
+    <div class="hero-desc">Прозрачная история: кто из администрации что и с кем сделал — включая все деньги, выданные и списанные.</div>
+
+    <div class="log-filters">
+      <select id="logActionFilter" class="log-filter-select"></select>
+      <select id="logActorFilter" class="log-filter-select"><option value="">Все админы</option></select>
+      <div class="search-bar" style="margin-top:8px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M21 21l-4.3-4.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <input type="text" id="logTargetFilter" placeholder="Поиск по игроку: @username или Telegram ID…">
+      </div>
+      <button id="logExportBtn" class="log-export-btn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Экспорт в CSV
+      </button>
+    </div>
+
+    <div class="list" id="logList" style="margin-top:16px;"></div>
+  </div>
+</div>
+
+<div class="view" id="view-maintenance" style="display:none;">
+  <div class="wrap">
+    <div class="hero-title">Тех. работы</div>
+    <div class="hero-desc">Пока включено — сайтом смогут пользоваться только тех. админ и владельцы. Все остальные увидят красивую заглушку вместо приложений.</div>
+
+    <div class="maint-status-card" id="maintStatusCard">
+      <div class="maint-status-row">
+        <div>
+          <div class="maint-status-label">Статус сейчас</div>
+          <div class="maint-status-value" id="maintStatusValue">Загрузка…</div>
+        </div>
+        <label class="maint-toggle">
+          <input type="checkbox" id="maintToggleInput">
+          <span class="maint-toggle-slider"></span>
+        </label>
+      </div>
+      <div class="maint-status-meta" id="maintStatusMeta" style="display:none;"></div>
+    </div>
+
+    <div class="maint-msg-field">
+      <div class="maint-msg-label">Сообщение для игроков (необязательно)</div>
+      <textarea id="maintMsgInput" placeholder="Например: ведутся тех. работы, вернёмся через 30 минут" maxlength="500" rows="3"></textarea>
+      <button class="maint-save-btn" id="maintSaveBtn">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-overlay" id="sheetOverlay"></div>
+<div class="sheet" id="sheet">
+  <div class="sheet-close-btn" id="sheetCloseBtn" aria-label="Закрыть">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+  </div>
+  <div class="sheet-handle" id="sheetHandle"></div>
+
+  <div class="mini-id-card" id="miniIdCard">
+    <div class="mini-id-top">
+      <div class="mini-id-brand">
+        <div class="mini-id-seal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M12 2l8 3.6v5.4c0 5-3.4 8.9-8 10-4.6-1.1-8-5-8-10V5.6L12 2z" fill="#0B0B0C"/></svg></div>
+        <span>UNITED STATES OF AMERICA</span>
+      </div>
+      <div class="mini-id-badge" id="sheetStatusBadge">PENDING</div>
+    </div>
+    <div class="mini-id-body">
+      <div class="mini-id-photo" id="sheetAvatar">—</div>
+      <div class="mini-id-fields">
+        <div class="sheet-name" id="sheetName">—</div>
+        <div class="sheet-case" id="sheetCase">ID персонажа —</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="sheetReviewZone"></div>
+  <div class="sheet-detail-grid" id="sheetDetails"></div>
+  <div class="sheet-actions" id="sheetActions"></div>
+  <div id="sheetDeleteZone"></div>
+</div>
+
+<div class="sheet-overlay" id="playerSheetOverlay"></div>
+<div class="sheet" id="playerSheet">
+  <div class="sheet-close-btn" id="playerSheetCloseBtn" aria-label="Закрыть">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+  </div>
+  <div class="sheet-handle" id="playerSheetHandle"></div>
+
+  <div class="sheet-header">
+    <div class="player-avatar" id="playerSheetAvatar" style="width:56px;height:56px;font-size:20px;">—</div>
+    <div class="sheet-header-info">
+      <div class="sheet-name" id="playerSheetName">—</div>
+      <div class="sheet-case" id="playerSheetMeta">—</div>
+    </div>
+  </div>
+
+  <div class="sheet-detail-grid" style="margin-top:18px;">
+    <div class="sheet-detail-row"><span class="sheet-detail-k">Баланс</span><span class="sheet-detail-v" id="playerSheetBalance">$0</span></div>
+    <div class="sheet-detail-row"><span class="sheet-detail-k">Роль</span><span class="sheet-detail-v" id="playerSheetRole">Игрок</span></div>
+    <div class="sheet-detail-row"><span class="sheet-detail-k">Статус</span><span class="sheet-detail-v" id="playerSheetBanStatus">Активен</span></div>
+    <div class="sheet-detail-row" id="playerSheetPresidentRow" style="display:none;"><span class="sheet-detail-k">Казна страны</span><span class="sheet-detail-v" style="color:var(--gold, #E8B93B);" id="playerSheetPresidentStatus">Президент</span></div>
+  </div>
+
+  <div class="action-grid" style="grid-template-columns:1fr; margin-top:12px;">
+    <button class="action-tile" id="openAuditBtn">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M9 12l2 2 4-4M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      Открыть досье игрока
+    </button>
+  </div>
+
+  <div id="playerMoneyZone"></div>
+  <div id="playerCryptoZone"></div>
+  <div id="playerBanZone"></div>
+  <div id="playerFlagZone"></div>
+  <div id="playerRoleZone"></div>
+  <div id="playerPresidentZone"></div>
+
+  <div id="playerCharactersZone"></div>
+</div>
+
+<div class="confirm-overlay" id="confirmOverlay">
+  <div class="confirm-box">
+    <div class="confirm-title" id="confirmTitle">Вы уверены?</div>
+    <div class="confirm-desc" id="confirmDesc">Это действие нельзя отменить.</div>
+    <div class="confirm-actions">
+      <button class="confirm-cancel" id="confirmCancelBtn">Отмена</button>
+      <button class="confirm-ok" id="confirmOkBtn">Подтвердить</button>
+    </div>
+  </div>
+</div>
+
+<div class="confirm-overlay" id="reasonOverlay">
+  <div class="confirm-box">
+    <div class="confirm-title" id="reasonTitle">Причина отказа</div>
+    <div class="confirm-desc" id="reasonDesc">Игрок увидит эту причину в уведомлении.</div>
+    <textarea id="reasonInput" placeholder="Например: неверно заполнена дата рождения…" maxlength="500"
+      style="width:100%; margin-top:14px; min-height:84px; resize:none; background:var(--surface-2); border:1.5px solid var(--line); border-radius:12px; padding:11px 13px; font-size:13.5px; line-height:1.4; color:#fff;"></textarea>
+    <div id="reasonError" style="color:var(--red); font-size:12px; margin-top:6px; display:none;">Укажите причину — без неё отказ не сохранится.</div>
+    <div class="confirm-actions">
+      <button class="confirm-cancel" id="reasonCancelBtn">Отмена</button>
+      <button class="confirm-ok" id="reasonOkBtn" style="background:var(--red);">Отклонить</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="sheet-overlay" id="auditSheetOverlay"></div>
+<div class="sheet" id="auditSheet">
+  <div class="sheet-close-btn" id="auditSheetCloseBtn" aria-label="Закрыть">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+  </div>
+  <div class="sheet-handle" id="auditSheetHandle"></div>
+  <div class="hero-title" style="font-size:20px; margin-top:6px;">Досье игрока</div>
+  <div class="hero-desc" style="margin-bottom:4px;">Вся активность на одном экране — персонажи, переводы, посты и история действий администрации.</div>
+  <div id="auditContent" style="margin-top:8px;"></div>
+</div>
+
+<div class="sheet-overlay" id="myStatsOverlay"></div>
+<div class="sheet" id="myStatsSheet">
+  <div class="sheet-close-btn" id="myStatsCloseBtn" aria-label="Закрыть">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+  </div>
+  <div class="sheet-handle" id="myStatsHandle"></div>
+  <div class="hero-title" style="font-size:20px; margin-top:6px;">📊 Моя статистика</div>
+  <div class="hero-desc" style="margin-bottom:4px;">То же самое, что показывает команда /me боту в личных сообщениях.</div>
+  <div id="myStatsContent" style="margin-top:8px;"></div>
+</div>
+
+<script src="main.js"></script>
+</body>
+</html>

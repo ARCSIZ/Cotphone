@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Business</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:#0a0a0b;
+  --ink:#f2f2f4;
+  --ink-dim:#8a8a92;
+  --ink-faint:#4d4d54;
+  --line:rgba(255,255,255,.10);
+  --line-strong:rgba(255,255,255,.22);
+  --panel:#131315;
+  --panel-2:#19191c;
+  --gold:#c9c9ce;
+  --danger:#ff5c5c;
+  --danger-dim:rgba(255,92,92,.12);
+  --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+}
+*{ margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; user-select:none; }
+input, textarea, button, select{ outline:none; }
+input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus, textarea:-webkit-autofill{
+  -webkit-text-fill-color:#fff;
+  -webkit-box-shadow:0 0 0 1000px #141416 inset;
+  transition:background-color 9999s ease-in-out 0s;
+}
+html,body{ height:100%; overflow:hidden; background:var(--bg); font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif; color:var(--ink); }
+::-webkit-scrollbar{ display:none; }
+
+.stage{ position:absolute; inset:0; background:var(--bg); }
+.stage::before{
+  content:''; position:absolute; inset:0; pointer-events:none; z-index:1; opacity:.4;
+  background:repeating-linear-gradient(180deg, rgba(255,255,255,.012) 0px, rgba(255,255,255,.012) 1px, transparent 1px, transparent 3px);
+}
+
+/* ── Шапка: досье-стиль, моноширинный лейбл + счётчик статуса ─────── */
+.header{
+  position:absolute; top:0; left:0; right:0; z-index:100;
+  padding:16px 16px 0;
+  background:linear-gradient(180deg,rgba(10,10,11,1) 0%,rgba(10,10,11,.94) 70%,rgba(10,10,11,0) 100%);
+}
+.header-title{
+  font-family:var(--mono); font-size:10.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase;
+  color:var(--ink-faint); display:flex; align-items:center; gap:8px; padding-bottom:12px;
+}
+.header-title .brief{ display:none; }
+.header-title::before{ content:''; width:5px; height:5px; background:var(--ink); flex-shrink:0; }
+.header-title::after{ content:'ledger'; }
+
+.header-tabs{ display:flex; gap:0; border-bottom:1px solid var(--line); }
+.header-tab{
+  flex:1; text-align:center; font-size:13px; font-weight:600; padding:0 0 13px;
+  color:var(--ink-faint); position:relative; letter-spacing:.01em;
+}
+.header-tab::after{
+  content:''; position:absolute; left:0; right:0; bottom:-1px; height:2px; background:transparent;
+}
+.header-tab.active{ color:var(--ink); }
+.header-tab.active::after{ background:var(--ink); }
+
+.view{
+  position:absolute; inset:0; top:98px; bottom:0;
+  overflow-y:auto; -webkit-overflow-scrolling:touch;
+  padding:18px 16px 48px;
+  display:none;
+}
+.view.active{ display:block; }
+
+/* ── Каталог ─────────────────────────────────────────────────────── */
+.biz-loading{ margin-top:40px; text-align:center; font-size:12.5px; font-family:var(--mono); color:var(--ink-faint); text-transform:uppercase; letter-spacing:.08em; }
+.biz-hint{ font-size:12px; color:var(--ink-dim); margin-top:10px; line-height:1.55; }
+.biz-section{ margin-top:0; margin-bottom:26px; }
+.biz-section + .biz-section{ margin-top:0; }
+.biz-section-title{
+  font-family:var(--mono); font-size:10.5px; font-weight:700; color:var(--ink-faint);
+  text-transform:uppercase; letter-spacing:.12em; margin-bottom:14px;
+  display:flex; align-items:center; gap:8px;
+}
+.biz-section-title::after{ content:''; flex:1; height:1px; background:var(--line); }
+
+.biz-avatar{
+  width:40px; height:40px; border-radius:2px; flex-shrink:0; overflow:hidden;
+  background:var(--panel-2); border:1px solid var(--line-strong);
+  display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; color:var(--ink);
+  font-family:var(--mono);
+}
+.biz-avatar img{ width:100%; height:100%; object-fit:cover; }
+.biz-avatar.hero{ width:52px; height:52px; font-size:18px; }
+
+/* Карточка каталога — досье-строка вместо круглой плашки */
+.biz-catalog-card{
+  display:flex; align-items:flex-start; gap:13px;
+  padding:16px 4px; margin-bottom:0;
+  background:transparent; border:none; border-bottom:1px solid var(--line);
+  position:relative;
+}
+.biz-catalog-card:active{ background:rgba(255,255,255,.03); }
+.biz-catalog-card:last-child{ border-bottom:none; }
+.biz-name{ font-size:14.5px; font-weight:700; letter-spacing:-.1px; }
+.biz-sub{ font-size:12px; color:var(--ink-dim); margin-top:3px; line-height:1.45; }
+.biz-tag{
+  display:inline-flex; align-items:center; gap:5px; font-family:var(--mono);
+  font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:.08em;
+  padding:0; margin-top:8px; border:none; background:none;
+}
+.biz-tag::before{ content:''; width:6px; height:6px; border-radius:50%; }
+.biz-tag.legal{ color:var(--ink); }
+.biz-tag.legal::before{ background:var(--ink); box-shadow:0 0 0 2px rgba(255,255,255,.12); }
+.biz-tag.illegal{ color:var(--danger); }
+.biz-tag.illegal::before{ background:var(--danger); box-shadow:0 0 0 2px rgba(255,92,92,.15); }
+.biz-catalog-arrow{ position:absolute; right:4px; top:16px; flex-shrink:0; color:var(--ink-faint); }
+
+.biz-notice-card{
+  display:flex; gap:12px; align-items:flex-start; border-radius:3px;
+  padding:14px 15px; margin-bottom:10px; background:var(--panel); border-left:2px solid var(--line-strong);
+}
+.biz-notice-icon{ width:28px; height:28px; border-radius:2px; flex-shrink:0; background:var(--panel-2); color:var(--ink); display:flex; align-items:center; justify-content:center; border:1px solid var(--line); }
+.biz-notice-icon.warn{ color:var(--gold); border-color:rgba(201,201,206,.35); }
+.biz-notice-icon.bad{ color:var(--danger); border-color:rgba(255,92,92,.3); }
+.biz-notice-text b{ display:block; font-size:12.5px; font-weight:700; margin-bottom:3px; }
+.biz-notice-text span{ font-size:11.5px; color:var(--ink-dim); line-height:1.5; }
+
+/* ── Форма создания: линейные поля вместо пилюль-инпутов ─────────── */
+.form-label{ font-family:var(--mono); font-size:10px; font-weight:700; color:var(--ink-faint); text-transform:uppercase; letter-spacing:.1em; margin:22px 0 9px; }
+.form-label:first-child{ margin-top:2px; }
+.form-input, .form-textarea{
+  width:100%; padding:12px 2px; border-radius:0;
+  background:transparent; border:none; border-bottom:1px solid var(--line);
+  color:var(--ink); font-size:15px; font-family:inherit; transition:border-color .15s;
+}
+.form-input:focus, .form-textarea:focus{ border-color:var(--ink); }
+.form-input::placeholder, .form-textarea::placeholder{ color:var(--ink-faint); }
+.form-textarea{ resize:none; min-height:80px; line-height:1.5; border:1px solid var(--line); border-radius:3px; padding:12px 13px; }
+.form-textarea:focus{ border-color:var(--line-strong); }
+
+.legal-toggle{ display:flex; gap:0; border:1px solid var(--line); border-radius:3px; overflow:hidden; }
+.legal-opt{
+  flex:1; padding:12px; text-align:center;
+  background:transparent; border:none; border-right:1px solid var(--line);
+  font-size:12.5px; font-weight:700; color:var(--ink-faint); text-transform:uppercase; letter-spacing:.04em;
+}
+.legal-opt:last-child{ border-right:none; }
+.legal-opt.selected.legal{ background:var(--ink); color:#0a0a0b; }
+.legal-opt.selected.illegal{ background:var(--danger-dim); color:var(--danger); }
+
+.photo-picker{
+  width:100%; aspect-ratio:16/9; border-radius:3px; margin-top:2px;
+  background:var(--panel); border:1px dashed var(--line-strong);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;
+  color:var(--ink-faint); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.06em;
+  overflow:hidden; position:relative;
+}
+.photo-picker img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.photo-picker .ph-progress{ position:absolute; inset:0; background:rgba(10,10,11,.8); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; font-family:var(--mono); }
+.desc-counter{ font-size:10px; font-family:var(--mono); color:var(--ink-faint); text-align:right; margin-top:5px; }
+
+.submit-btn{
+  width:100%; padding:15px; border-radius:3px; border:1px solid var(--ink); margin-top:28px;
+  background:var(--ink); color:#0a0a0b;
+  font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.06em;
+}
+.submit-btn:disabled{ opacity:.35; }
+
+.biz-btn{
+  flex:1; padding:12px; border-radius:3px; border:1px solid var(--line-strong); font-size:12px; font-weight:700;
+  background:transparent; color:var(--ink); text-align:center; text-transform:uppercase; letter-spacing:.04em;
+}
+.biz-btn.solid{ background:var(--ink); color:#0a0a0b; border-color:var(--ink); }
+.biz-btn.outline{ background:transparent; border:1px solid var(--line-strong); }
+.biz-btn.danger{ background:transparent; color:var(--danger); border:1px solid rgba(255,92,92,.4); }
+.biz-btn.small{ flex:0 0 auto; padding:9px 14px; font-size:11px; }
+.biz-btn:active{ opacity:.7; }
+.biz-btn:disabled{ opacity:.3; pointer-events:none; }
+
+/* ── Карточка своего бизнеса: файл-досье с боковым индексом ───────── */
+.biz-hero-card{ border-radius:3px; padding:18px; background:var(--panel); border:1px solid var(--line); border-left:2px solid var(--ink); }
+.biz-hero-top{ display:flex; align-items:center; gap:14px; }
+.biz-hero-name{ font-size:17px; font-weight:700; letter-spacing:-.2px; }
+.biz-hero-tag{
+  display:inline-flex; align-items:center; gap:5px; margin-top:6px;
+  font-family:var(--mono); font-size:9px; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--gold);
+}
+.biz-hero-tag::before{ content:''; width:6px; height:6px; border-radius:50%; background:var(--gold); }
+.biz-hero-tag.member{ color:var(--ink); }
+.biz-hero-tag.member::before{ background:var(--ink); }
+.biz-desc{ font-size:12.5px; line-height:1.6; color:var(--ink-dim); margin-top:14px; white-space:pre-wrap; word-break:break-word; }
+.biz-meta-row{ display:flex; align-items:center; gap:9px; margin-top:14px; padding-top:14px; border-top:1px solid var(--line); font-size:12px; color:var(--ink-dim); font-family:var(--mono); }
+.biz-meta-row svg{ flex-shrink:0; opacity:.5; }
+
+.owner-card{ display:flex; align-items:center; gap:12px; border-radius:3px; padding:14px 15px; margin-top:14px; background:var(--panel); border:1px solid var(--line); }
+.owner-avatar{ width:34px; height:34px; border-radius:50%; flex-shrink:0; background:var(--panel-2); border:1px solid var(--line-strong); display:flex; align-items:center; justify-content:center; font-size:12.5px; font-weight:700; color:var(--ink); }
+.owner-info{ flex:1; min-width:0; }
+.owner-name{ font-size:13px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.owner-sub{ font-size:11px; color:var(--ink-faint); margin-top:1px; font-family:var(--mono); }
+.owner-write-btn{
+  flex-shrink:0; padding:8px 14px; border-radius:3px; border:1px solid var(--line-strong);
+  background:transparent; color:var(--ink); font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.03em;
+}
+.owner-write-btn.disabled{ border-color:var(--line); color:var(--ink-faint); }
+
+.biz-balance-card{ border-radius:3px; padding:18px; margin-top:14px; background:var(--panel); border:1px solid var(--line); }
+.biz-balance-label{ font-family:var(--mono); font-size:10px; color:var(--ink-faint); text-transform:uppercase; letter-spacing:.1em; margin-bottom:6px; }
+.biz-balance-num{ font-size:28px; font-weight:700; letter-spacing:-.4px; color:var(--ink); font-family:var(--mono); }
+.biz-money-form{ display:flex; gap:8px; margin-top:14px; }
+.biz-money-form input{ flex:1; padding:11px 12px; border-radius:3px; background:transparent; border:1px solid var(--line-strong); color:var(--ink); font-size:15px; font-family:inherit; }
+.biz-money-form input:focus{ border-color:var(--ink); }
+
+.biz-member-row{ border-radius:3px; padding:13px 14px; margin-bottom:8px; background:var(--panel); border:1px solid var(--line); }
+.biz-member-top{ display:flex; align-items:center; gap:11px; }
+.biz-member-info{ flex:1; min-width:0; }
+.biz-member-name{ font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.biz-member-meta{ font-size:10.5px; color:var(--ink-faint); margin-top:1px; font-family:var(--mono); }
+.biz-role-chip{ font-family:var(--mono); font-size:9px; font-weight:700; padding:3px 8px; border-radius:2px; text-transform:uppercase; letter-spacing:.05em; background:var(--panel-2); color:var(--ink-dim); flex-shrink:0; border:1px solid var(--line); }
+.biz-role-chip.owner{ color:var(--gold); border-color:rgba(201,201,206,.3); }
+.biz-icon-btn{ width:26px; height:26px; border-radius:2px; background:var(--danger-dim); color:var(--danger); display:flex; align-items:center; justify-content:center; flex-shrink:0; border:1px solid rgba(255,92,92,.25); }
+
+.biz-salary-line{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:11px; padding-top:11px; border-top:1px solid var(--line); font-size:11px; color:var(--ink-dim); flex-wrap:wrap; font-family:var(--mono); }
+.biz-salary-line b{ color:var(--ink); }
+.biz-debt-note{ color:var(--danger); font-weight:700; }
+.biz-salary-toggle{ font-size:10.5px; font-weight:700; color:var(--ink); padding:4px 0; text-transform:uppercase; letter-spacing:.04em; }
+.biz-salary-editor{ display:flex; flex-direction:column; gap:8px; margin-top:11px; padding-top:11px; border-top:1px solid var(--line); }
+.biz-salary-editor-row{ display:flex; gap:7px; }
+.biz-salary-editor-row input, .biz-salary-editor-row select{ padding:10px 11px; border-radius:3px; background:transparent; border:1px solid var(--line-strong); color:var(--ink); font-size:15px; font-family:inherit; }
+.biz-salary-editor-row input{ flex:1; min-width:0; }
+.biz-salary-editor-row select{ flex:0 0 auto; }
+
+/* ── Полноэкранное меню настройки зарплаты сотрудника ─────────────── */
+.salary-modal{
+  position:fixed; inset:0; z-index:99996; background:var(--bg);
+  display:flex; flex-direction:column;
+  transform:translateY(100%); transition:transform .28s cubic-bezier(.22,1,.36,1);
+}
+.salary-modal.open{ transform:translateY(0); }
+.salary-modal-header{
+  display:flex; align-items:center; gap:12px; padding:calc(16px + env(safe-area-inset-top,0px)) 18px 16px;
+  border-bottom:1px solid var(--line); flex:0 0 auto;
+}
+.salary-modal-close{
+  width:34px; height:34px; border-radius:3px; border:1px solid var(--line-strong);
+  background:transparent; color:var(--ink); display:flex; align-items:center; justify-content:center; flex:0 0 auto;
+}
+.salary-modal-close:active{ opacity:.7; }
+.salary-modal-titles{ min-width:0; flex:1; }
+.salary-modal-eyebrow{
+  font-family:var(--mono); font-size:10.5px; font-weight:700; color:var(--ink-faint);
+  text-transform:uppercase; letter-spacing:.12em; margin-bottom:3px;
+}
+.salary-modal-name{ font-size:16.5px; font-weight:700; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.salary-modal-body{ flex:1; overflow-y:auto; padding:22px 18px 24px; }
+.salary-modal-status{
+  font-size:12.5px; color:var(--ink-dim); background:var(--panel); border:1px solid var(--line);
+  border-radius:3px; padding:12px 14px; margin-bottom:22px; line-height:1.5;
+}
+.salary-modal-status b{ color:var(--ink); }
+.salary-modal-debt{ color:#FF8A65; margin-top:4px; display:block; }
+.salary-field-label{
+  font-family:var(--mono); font-size:10.5px; font-weight:700; color:var(--ink-faint);
+  text-transform:uppercase; letter-spacing:.08em; margin-bottom:9px;
+}
+.salary-field{ margin-bottom:24px; }
+.salary-amount-input{
+  width:100%; padding:16px 15px; border-radius:4px; background:transparent;
+  border:1px solid var(--line-strong); color:var(--ink); font-size:22px; font-weight:700;
+  font-family:inherit; box-sizing:border-box;
+}
+.salary-amount-input:focus{ outline:none; border-color:var(--ink); }
+.salary-interval-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+.salary-interval-chip{
+  padding:12px 4px; text-align:center; border-radius:3px; border:1px solid var(--line-strong);
+  background:transparent; color:var(--ink-dim); font-size:13px; font-weight:600; font-family:inherit;
+}
+.salary-interval-chip.active{ background:var(--ink); color:#0a0a0b; border-color:var(--ink); }
+.salary-interval-chip:active{ opacity:.8; }
+.salary-modal-hint{ font-size:12px; line-height:1.5; color:var(--ink-faint); margin-top:-8px; margin-bottom:24px; }
+.salary-modal-footer{
+  flex:0 0 auto; padding:14px 18px calc(20px + env(safe-area-inset-bottom,0px));
+  border-top:1px solid var(--line); display:flex; gap:10px;
+}
+.salary-modal-btn{
+  flex:1; padding:15px; border-radius:3px; font-size:13.5px; font-weight:700;
+  text-transform:uppercase; letter-spacing:.04em; border:1px solid var(--line-strong);
+  background:transparent; color:var(--ink); font-family:inherit;
+}
+.salary-modal-btn.solid{ background:var(--ink); color:#0a0a0b; border-color:var(--ink); }
+.salary-modal-btn.danger-outline{ border-color:rgba(255,92,92,.4); color:#FF5C5C; }
+.salary-modal-btn:disabled{ opacity:.45; pointer-events:none; }
+.salary-modal-btn:active{ opacity:.75; }
+
+.biz-tx-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px 2px; border-bottom:1px solid var(--line); }
+.biz-tx-row:last-child{ border-bottom:none; }
+.biz-tx-kind{ font-size:12px; font-weight:700; }
+.biz-tx-kind.in{ color:var(--ink); }
+.biz-tx-kind.out{ color:var(--danger); }
+.biz-tx-meta{ font-size:10.5px; color:var(--ink-faint); margin-top:1px; font-family:var(--mono); }
+.biz-tx-amount{ font-size:12.5px; font-weight:700; white-space:nowrap; font-family:var(--mono); }
+.biz-tx-amount.plus{ color:var(--ink); }
+.biz-tx-amount.minus{ color:var(--danger); }
+
+.biz-search-wrap input{ width:100%; padding:11px 13px; border-radius:3px; background:transparent; border:1px solid var(--line-strong); color:var(--ink); font-size:15px; font-family:inherit; }
+
+.biz-invite-card{ border-radius:3px; padding:14px 15px; margin-bottom:9px; background:var(--panel); border:1px solid var(--line); }
+.biz-invite-top{ display:flex; align-items:center; gap:12px; }
+.biz-invite-actions{ display:flex; gap:8px; margin-top:13px; }
+
+/* ── Детали каталога (sheet) — плоский лист вместо тёмного bottom-sheet ─ */
+.sheet-overlay{
+  position:absolute; inset:0; z-index:200;
+  background:rgba(0,0,0,.7);
+  display:flex; align-items:flex-end; opacity:0; pointer-events:none; transition:opacity .25s ease;
+}
+.sheet-overlay.open{ opacity:1; pointer-events:auto; }
+.sheet{
+  width:100%; max-height:90%; overflow-y:auto;
+  background:#0f0f11; border-radius:0;
+  border-top:1px solid var(--line-strong);
+  padding:8px 18px calc(24px + env(safe-area-inset-bottom,0px));
+  transform:translateY(100%); transition:transform .3s cubic-bezier(.22,1,.36,1);
+}
+.sheet-overlay.open .sheet{ transform:translateY(0); }
+.sheet-handle{ width:32px; height:3px; background:var(--line-strong); margin:10px auto 18px; }
+
+.toast{
+  position:absolute; left:50%; bottom:28px; z-index:400;
+  transform:translate(-50%, 10px); opacity:0; pointer-events:none;
+  background:#141416; border:1px solid var(--line-strong);
+  color:var(--ink); font-size:13px; font-weight:600; padding:11px 18px; border-radius:3px;
+  max-width:88%; text-align:center; transition:opacity .2s ease, transform .2s ease;
+}
+.toast.show{ opacity:1; transform:translate(-50%, 0); }
+
+.banned-overlay, .nochar-overlay{
+  position:fixed; inset:0; z-index:99999; background:#0a0a0b;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding:32px 28px; color:var(--ink);
+}
+.banned-overlay.hidden, .nochar-overlay.hidden{ display:none; }
+.banned-icon, .nochar-icon{ width:64px; height:64px; border-radius:2px; display:flex; align-items:center; justify-content:center; margin-bottom:22px; border:1px solid var(--line-strong); }
+.banned-icon{ border-color:rgba(255,92,92,.35); }
+.nochar-icon{ border-color:var(--line-strong); }
+.banned-title, .nochar-title{ font-size:19px; font-weight:700; }
+.banned-reason-label{ font-family:var(--mono); font-size:10.5px; font-weight:700; color:var(--ink-faint); text-transform:uppercase; letter-spacing:.1em; margin-top:24px; }
+.banned-reason{ font-size:13.5px; line-height:1.5; color:var(--ink); margin-top:9px; max-width:300px; background:var(--panel); border:1px solid var(--line); border-radius:3px; padding:14px 16px; }
+.banned-noreason{ font-size:13px; color:var(--ink-faint); margin-top:10px; }
+.nochar-sub{ font-size:13.5px; line-height:1.55; color:var(--ink-dim); margin-top:10px; max-width:300px; }
+.nochar-btn{ margin-top:26px; padding:13px 26px; border-radius:3px; border:1px solid var(--ink); background:var(--ink); color:#0a0a0b; font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; }
+.nochar-btn:active{ opacity:.8; }
+
+.already-overlay{
+  position:fixed; inset:0; z-index:99997; background:rgba(10,10,11,.94);
+  display:flex; align-items:center; justify-content:center; text-align:center; padding:0 30px;
+  opacity:0; pointer-events:none; transition:opacity .2s ease;
+}
+.already-overlay.open{ opacity:1; pointer-events:auto; }
+
+/* ── Полноэкранное приглашение (гейт) — блокирует всё приложение ──── */
+.gate-overlay{
+  position:fixed; inset:0; z-index:999998; background:var(--bg);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding:32px 26px; color:var(--ink);
+}
+.gate-overlay.hidden{ display:none; }
+.gate-avatar{
+  width:96px; height:96px; border-radius:6px; overflow:hidden; flex-shrink:0;
+  background:var(--panel-2); border:1px solid var(--line-strong);
+  display:flex; align-items:center; justify-content:center; font-size:34px; font-weight:700; color:var(--ink);
+  font-family:var(--mono); margin-bottom:22px;
+}
+.gate-avatar img{ width:100%; height:100%; object-fit:cover; }
+.gate-eyebrow{
+  font-family:var(--mono); font-size:10.5px; font-weight:700; color:var(--ink-faint);
+  text-transform:uppercase; letter-spacing:.14em; margin-bottom:10px;
+}
+.gate-title{ font-size:20px; font-weight:700; letter-spacing:-.2px; max-width:320px; }
+.gate-sub{ font-size:13.5px; line-height:1.55; color:var(--ink-dim); margin-top:12px; max-width:300px; }
+.gate-actions{ display:flex; gap:10px; margin-top:30px; width:100%; max-width:320px; }
+.gate-btn{
+  flex:1; padding:14px; border-radius:3px; font-size:13px; font-weight:700;
+  text-transform:uppercase; letter-spacing:.05em; border:1px solid var(--line-strong);
+  background:transparent; color:var(--ink);
+}
+.gate-btn.solid{ background:var(--ink); color:#0a0a0b; border-color:var(--ink); }
+.gate-btn:disabled{ opacity:.4; pointer-events:none; }
+.gate-btn:active{ opacity:.75; }
+.gate-counter{ font-family:var(--mono); font-size:10.5px; color:var(--ink-faint); margin-top:22px; }
+</style>
+</head>
+<body data-page="business">
+
+<div class="stage">
+
+  <div class="header">
+    <div class="header-title"></div>
+    <div class="header-tabs">
+      <div class="header-tab active" id="tabCatalog" onclick="switchTab('catalog')">Каталог</div>
+      <div class="header-tab" id="tabMine" onclick="switchTab('mine')">Мой бизнес</div>
+    </div>
+  </div>
+
+  
+  <div class="view active" id="viewCatalog">
+    <div id="catalogBody"><div class="biz-loading">Загрузка…</div></div>
+  </div>
+
+  
+  <div class="view" id="viewMine">
+    <div id="mineBody"><div class="biz-loading">Загрузка…</div></div>
+  </div>
+
+  
+  <div class="sheet-overlay" id="detailOverlay">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div id="detailContent"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<div class="salary-modal" id="salaryModal">
+  <div class="salary-modal-header">
+    <button class="salary-modal-close" id="salaryModalClose" aria-label="Закрыть">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+    <div class="salary-modal-titles">
+      <div class="salary-modal-eyebrow">Настройка зарплаты</div>
+      <div class="salary-modal-name" id="salaryModalName">—</div>
+    </div>
+  </div>
+  <div class="salary-modal-body">
+    <div class="salary-modal-status" id="salaryModalStatus"></div>
+
+    <div class="salary-field">
+      <div class="salary-field-label">Сумма, $ (0 — отключить выплаты)</div>
+      <input type="number" id="salaryModalAmount" class="salary-amount-input" placeholder="0" inputmode="decimal" min="0">
+    </div>
+
+    <div class="salary-field">
+      <div class="salary-field-label">Периодичность выплаты</div>
+      <div class="salary-interval-grid" id="salaryModalIntervalGrid"></div>
+    </div>
+
+    <div class="salary-modal-hint">Зарплата выплачивается автоматически из кассы бизнеса каждые N дней. Если в кассе не хватит средств, сотруднику накопится долг.</div>
+  </div>
+  <div class="salary-modal-footer">
+    <button class="salary-modal-btn" id="salaryModalCancel">Отмена</button>
+    <button class="salary-modal-btn solid" id="salaryModalSave">Сохранить</button>
+  </div>
+</div>
+
+<div class="banned-overlay hidden" id="bannedOverlay">
+  <div class="banned-icon">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#FF5C5C" stroke-width="1.6"/><path d="M6.5 6.5l11 11" stroke="#FF5C5C" stroke-width="1.6" stroke-linecap="round"/></svg>
+  </div>
+  <div class="banned-title">Вы заблокированы</div>
+  <div class="banned-reason-label" id="bannedReasonLabel" style="display:none;">Причина</div>
+  <div class="banned-reason" id="bannedReasonText" style="display:none;"></div>
+  <div class="banned-noreason" id="bannedNoReason" style="display:none;">Причина не указана.</div>
+</div>
+
+<div class="nochar-overlay hidden" id="noCharOverlay">
+  <div class="nochar-icon">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" stroke="#c9c9ce" stroke-width="1.6"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6" stroke="#c9c9ce" stroke-width="1.6" stroke-linecap="round"/></svg>
+  </div>
+  <div class="nochar-title">Нужен персонаж</div>
+  <div class="nochar-sub">Чтобы пользоваться Business, подайте анкету персонажа в USA.gov и дождитесь одобрения.</div>
+  <button class="nochar-btn" id="noCharGovBtn">Перейти в USA.gov</button>
+</div>
+
+<div class="gate-overlay hidden" id="inviteGateOverlay">
+  <div class="gate-avatar" id="gateAvatar"></div>
+  <div class="gate-eyebrow">Приглашение в бизнес</div>
+  <div class="gate-title" id="gateTitle"></div>
+  <div class="gate-sub" id="gateSub"></div>
+  <div class="gate-actions">
+    <button class="gate-btn outline" id="gateDeclineBtn">Отклонить</button>
+    <button class="gate-btn solid" id="gateAcceptBtn">Принять</button>
+  </div>
+  <div class="gate-counter" id="gateCounter" style="display:none;"></div>
+</div>
+
+<script src="main.js"></script>
+</body>
+</html>

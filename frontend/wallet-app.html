@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/bodymovin/5.12.2/lottie.min.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Wallet</title>
+<style>
+:root{
+  --bg: #17181B;
+  --card: #232428;
+  --accent: #3A3B3F;
+  --accent-dark: #6B6B6E;
+  --text: #ECECEC;
+  --text-dim: #8A8A8E;
+  --border: #2E2F33;
+  --surface: #F3F3F4;
+  --up: #6B6B6E;
+  --down: #B3B3B6;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+}
+*{ margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; }
+html, body{ height:100%; overflow:hidden; }
+body{
+  font-family: var(--font);
+  background:#5A5A5D;
+  display:flex; justify-content:center; align-items:center;
+}
+.device-wrap{
+  width:100%; height:100%;
+  transform-origin: center center;
+}
+.device{
+  width:100%; height:100%;
+  background: var(--bg);
+  border-radius:0;
+  border:none;
+  box-shadow:none;
+  position:relative;
+  overflow:hidden;
+  display:flex; flex-direction:column;
+  color: var(--text);
+}
+.statusbar{
+  height:44px; min-height:44px; flex-shrink:0;
+  display:flex; align-items:center; justify-content:space-between;
+  padding: 0 26px; font-size:14px; font-weight:600;
+  z-index:25; position:relative; background:#17181B;
+}
+.notch{
+  position:absolute; top:10px; left:50%; transform:translateX(-50%);
+  width:100px; height:26px; background:#000; border-radius:16px; z-index:30;
+}
+
+.topbar{
+  height:42px; min-height:42px;
+  display:flex; align-items:center; justify-content:space-between;
+  padding: 0 20px; flex-shrink:0;
+}
+.profile-orb{
+  width:32px; height:32px; border-radius:50%;
+  overflow:hidden; background:#2C2D31;
+  display:flex; align-items:center; justify-content:center;
+  border:1px solid var(--border);
+}
+.profile-orb svg{ width:18px; height:18px; }
+.topbar-title{ font-size:14px; font-weight:700; color:var(--text-dim); }
+
+.content{ flex:1; display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+
+.balance-card{
+  background: var(--card);
+  border-radius:22px;
+  margin: 0 16px 10px;
+  padding: 14px 16px 15px;
+  color:#fff;
+  flex-shrink:0;
+}
+.card-top{
+  display:flex; align-items:center; justify-content:space-between;
+  margin-bottom:14px;
+}
+.account-select{
+  display:flex; align-items:center; gap:7px;
+  font-size:13.5px; font-weight:600; color:#fff;
+  cursor:pointer;
+}
+.account-select .wallet-ico{
+  width:17px; height:17px; display:flex; align-items:center; justify-content:center;
+  color:#fff; opacity:0.9;
+}
+.card-icons{ display:flex; gap:8px; }
+.card-icon-btn{
+  width:32px; height:32px; border-radius:50%;
+  background:rgba(255,255,255,0.1);
+  display:flex; align-items:center; justify-content:center;
+  color:#fff; cursor:pointer;
+}
+
+.balance-row{
+  display:flex; align-items:flex-start; justify-content:space-between;
+  margin-bottom:16px;
+}
+.balance-left .amount{ font-size:29px; font-weight:800; letter-spacing:-0.02em; margin-bottom:5px; }
+.balance-left .change{ font-size:12.5px; font-weight:700; color:var(--accent); }
+.deposit-btn{
+  background:var(--accent); color:#ECECEC;
+  border:none; border-radius:100px;
+  padding:8px 15px; font-size:13px; font-weight:700;
+  display:flex; align-items:center; gap:5px; cursor:pointer;
+  font-family:inherit; white-space:nowrap; margin-top:2px;
+}
+
+.card-actions{ display:flex; justify-content:space-between; }
+.card-action{
+  display:flex; flex-direction:column; align-items:center; gap:6px;
+  cursor:pointer; flex:1;
+}
+.card-action-ico{
+  width:40px; height:40px; border-radius:50%;
+  background:rgba(255,255,255,0.1);
+  display:flex; align-items:center; justify-content:center;
+  color:#fff;
+}
+.card-action span{ font-size:11px; font-weight:500; color:rgba(255,255,255,0.65); }
+
+.tabs-row{
+  display:flex; align-items:center; gap:8px;
+  padding: 0 16px 10px; flex-shrink:0;
+  position:relative;
+}
+.tab-pill{
+  color:#fff;
+  border-radius:100px; padding:8px 16px;
+  font-size:13.5px; font-weight:700; cursor:pointer;
+  white-space:nowrap; position:relative; z-index:1;
+  transition: color 0.22s ease;
+}
+.tab-plain{
+  color:var(--text-dim); font-size:13.5px; font-weight:600;
+  padding:8px 4px; cursor:pointer; white-space:nowrap;
+  position:relative; z-index:1;
+  transition: color 0.22s ease;
+}
+.tab-plain.active{ color:var(--text); }
+
+.token-list{ padding: 0 16px 12px; flex:1 1 auto; display:flex; flex-direction:column; justify-content:flex-start; min-height:0; max-height:100%; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+.token-list::-webkit-scrollbar{ display:none; }
+.token-row{
+  display:flex; align-items:center; gap:11px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+  cursor:pointer;
+  flex-shrink:0;
+}
+.token-row:last-child{ border-bottom:none; }
+.token-icon{
+  width:38px; height:38px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  flex-shrink:0; overflow:hidden; background:#2C2D31;
+}
+.token-icon img{ width:100%; height:100%; object-fit:cover; }
+
+.token-info{ flex:1; min-width:0; }
+.token-name{ font-size:14px; font-weight:700; margin-bottom:2px; color:var(--text); }
+.token-sub{ font-size:12px; color:var(--text-dim); }
+.token-sub .up{ color:var(--text-dim); font-weight:600; }
+@keyframes priceFlash{ 0%{ opacity:0.55; transform:translateY(1px); } 100%{ opacity:1; transform:translateY(0); } }
+.token-price{ display:inline-block; transition:color 0.5s ease; }
+.price-flash{ animation:priceFlash 0.6s cubic-bezier(.22,.61,.36,1); }
+
+.token-values{ text-align:right; }
+.token-amount{ font-size:14px; font-weight:700; color:var(--text); margin-bottom:2px; }
+.token-fiat{ font-size:12px; color:var(--text-dim); }
+
+.subscreen{ padding: 6px 20px 20px; flex:1; display:flex; flex-direction:column; min-height:0; }
+.subscreen-header{ display:flex; align-items:center; gap:14px; padding: 6px 0 18px; flex-shrink:0; }
+.back-btn{
+  width:36px; height:36px; border-radius:50%;
+  background:#2C2D31;
+  display:flex; align-items:center; justify-content:center;
+  cursor:pointer; color:var(--text); flex-shrink:0;
+}
+.subscreen-header h2{ font-size:18px; font-weight:800; }
+
+.field-card{
+  background:#232428; border:1px solid var(--border);
+  border-radius:16px; padding:15px; margin-bottom:11px; flex-shrink:0;
+}
+.field-label{ font-size:11px; color:var(--text-dim); font-weight:700; margin-bottom:8px; text-transform:uppercase; letter-spacing:0.03em; }
+.field-input{ background:transparent; border:none; color:var(--text); font-size:14.5px; font-family:inherit; width:100%; outline:none; }
+
+.send-results-list{
+  margin-top:2px;
+  max-height:260px; overflow-y:auto;
+  border-radius:12px;
+}
+.send-result-item{
+  display:flex; align-items:center; gap:10px;
+  padding:9px 6px;
+  border-radius:10px;
+  cursor:pointer;
+  transition:background .12s;
+}
+.send-result-item:active, .send-result-item.active{ background:#2A2B2F; }
+.send-result-avatar{
+  width:38px; height:38px; border-radius:50%; flex-shrink:0;
+  background:linear-gradient(135deg,#4f8ef7,#7c5cf7);
+  display:flex; align-items:center; justify-content:center;
+  color:#fff; font-size:14px; font-weight:800;
+  overflow:hidden;
+}
+.send-result-avatar img{ width:100%; height:100%; object-fit:cover; }
+.send-result-info{ min-width:0; flex:1; }
+.send-result-name{ font-size:14px; font-weight:700; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.send-result-sub{ font-size:12px; color:var(--text-dim); margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.send-result-empty{ font-size:12.5px; color:var(--text-dim); padding:8px 6px; }
+.send-selected-chip{
+  display:flex; align-items:center; gap:9px;
+  background:#2A2B2F; border:1px solid var(--border);
+  border-radius:12px; padding:9px 10px; margin-top:8px;
+}
+.send-selected-chip .send-result-avatar{ width:32px; height:32px; font-size:12px; }
+.send-selected-chip .clear-btn{
+  margin-left:auto; width:24px; height:24px; border-radius:50%;
+  background:#39393d; display:flex; align-items:center; justify-content:center;
+  cursor:pointer; flex-shrink:0; color:var(--text-dim); font-size:13px;
+}
+
+.amount-input{ font-size:28px; font-weight:800; background:transparent; border:none; color:var(--text); width:60%; font-family:inherit; outline:none; }
+.amount-row{ display:flex; justify-content:space-between; align-items:center; }
+.token-select{ display:flex; align-items:center; gap:8px; background:#2A2B2F; border:1px solid var(--border); padding:6px 12px 6px 6px; border-radius:100px; }
+.token-select .token-icon{ width:22px; height:22px; }
+.token-select span{ font-size:13px; font-weight:700; }
+.btn{
+  border:none; border-radius:16px; padding:15px; font-size:15px; font-weight:700;
+  font-family:inherit; cursor:pointer; width:100%;
+}
+.btn-primary{ background: var(--card); color:#fff; }
+.qr-card{ background:#232428; border:1px solid var(--border); border-radius:22px; padding:22px; text-align:center; flex-shrink:0; }
+.qr-box{ width:170px; height:170px; margin:0 auto 16px; background:#2A2B2F; border-radius:14px; padding:10px; border:1px solid var(--border); }
+.address-box{ background:#2A2B2F; border:1px solid var(--border); border-radius:10px; padding:11px 13px; font-family:monospace; font-size:12px; color:#B5B5B8; word-break:break-all; margin-bottom:12px; text-align:left; }
+
+.tx-group-label{ font-size:11.5px; color:var(--text-dim); font-weight:700; margin: 14px 2px 6px; text-transform:uppercase; flex-shrink:0; }
+
+.settings-group-label{ font-size:11.5px; color:var(--text-dim); font-weight:700; margin: 16px 2px 7px; text-transform:uppercase; letter-spacing:0.03em; flex-shrink:0; }
+.settings-group-label:first-child{ margin-top:0; }
+.settings-card{ background:#232428; border:1px solid var(--border); border-radius:16px; overflow:hidden; margin-bottom:11px; flex-shrink:0; }
+.settings-row{ display:flex; align-items:center; gap:12px; padding:13px 15px; border-bottom:1px solid var(--border); }
+.settings-row:last-child{ border-bottom:none; }
+.settings-row.clickable{ cursor:pointer; transition:background-color 0.15s ease; }
+.settings-row.clickable:active{ background:#34353A; }
+.settings-row-ico{ width:30px; height:30px; border-radius:9px; background:#2A2B2F; border:1px solid var(--border); display:flex; align-items:center; justify-content:center; flex-shrink:0; color:var(--text); }
+.settings-row-body{ flex:1; min-width:0; }
+.settings-row-title{ font-size:14px; font-weight:600; color:var(--text); }
+.settings-row-sub{ font-size:11.5px; color:var(--text-dim); margin-top:1px; }
+.settings-row-value{ font-size:13px; color:var(--text-dim); font-weight:600; flex-shrink:0; }
+.settings-chevron{ color:var(--text-dim); flex-shrink:0; display:flex; }
+
+.toggle{ position:relative; width:46px; height:27px; border-radius:100px; background:#3A3B3F; flex-shrink:0; cursor:pointer; transition:background-color 0.2s ease; }
+.toggle.on{ background:var(--accent); }
+.toggle-knob{ position:absolute; top:2px; left:2px; width:23px; height:23px; border-radius:50%; background:#2A2B2F; box-shadow:0 1px 3px rgba(0,0,0,0.25); transition:transform 0.2s cubic-bezier(.4,0,.2,1); }
+.toggle.on .toggle-knob{ transform:translateX(19px); }
+
+.pin-dots{ display:flex; justify-content:center; gap:14px; margin:18px 0 22px; }
+.pin-dot{ width:13px; height:13px; border-radius:50%; border:1.8px solid var(--border); transition:all 0.15s ease; }
+.pin-dot.filled{ background:var(--card); border-color:var(--card); }
+.pin-keypad{ display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
+.pin-key{ aspect-ratio:1; border-radius:50%; background:#232428; border:1px solid var(--border); font-size:20px; font-weight:600; display:flex; align-items:center; justify-content:center; cursor:pointer; user-select:none; }
+.pin-key:active{ background:#34353A; transform:scale(0.95); }
+.pin-key.empty{ background:transparent; border:none; cursor:default; }
+.pin-key.empty:active{ transform:none; }
+@keyframes pinShake{
+  0%, 100%{ transform:translateX(0); }
+  20%{ transform:translateX(-8px); }
+  40%{ transform:translateX(8px); }
+  60%{ transform:translateX(-5px); }
+  80%{ transform:translateX(5px); }
+}
+
+.tx-row{ display:flex; align-items:center; gap:11px; padding:10px 4px; border-bottom:1px solid var(--border); flex-shrink:0; cursor:pointer; border-radius:12px; transition:background-color 0.15s ease; }
+.tx-row:active{ background:#232428; }
+.tx-row:last-child{ border-bottom:none; }
+.tx-icon{ width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.tx-icon.out{ background:#2E2F33; color:#3D3D40; }
+.tx-icon.in{ background:#3D3D40; color:#fff; }
+.tx-icon.swap{ background:#2E2F33; color:#6B6B6E; }
+.tx-info{ flex:1; min-width:0; }
+.tx-title{ font-size:14px; font-weight:700; margin-bottom:2px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tx-meta{ font-size:12px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tx-values{ text-align:right; flex-shrink:0; }
+.tx-amount{ font-size:14px; font-weight:700; }
+.tx-amount.in{ color:#4A4A4D; }
+.tx-amount.out{ color:var(--text); }
+.tx-time{ font-size:11.5px; color:var(--text-dim); margin-top:2px; }
+.tx-chevron{ color:var(--text-dim); flex-shrink:0; opacity:0.5; }
+
+.tx-modal-backdrop{
+  position:fixed; inset:0; background:rgba(0,0,0,0); z-index:100;
+  display:flex; align-items:flex-end; justify-content:center;
+  pointer-events:none; transition:background-color 0.25s ease;
+}
+.tx-modal-backdrop.show{ background:rgba(0,0,0,0.55); pointer-events:auto; }
+.tx-modal{
+  background:#1E1F23; width:100%; max-width:480px; border-radius:24px 24px 0 0;
+  padding:0 20px 36px; transform:translateY(100%); transition:transform 0.32s cubic-bezier(.25,.85,.35,1);
+  box-shadow:0 -8px 40px rgba(0,0,0,0.4);
+}
+.tx-modal-backdrop.show .tx-modal{ transform:translateY(0); }
+.tx-modal-handle{ width:36px; height:4px; border-radius:100px; background:#3A3B3F; margin:10px auto 0; }
+
+.tx-modal-topbar{ display:flex; align-items:center; justify-content:space-between; padding:14px 0 4px; }
+.tx-modal-topbar-title{ font-size:16px; font-weight:700; color:var(--text); flex:1; text-align:center; }
+.tx-modal-topbar-btn{ width:34px; height:34px; border-radius:50%; background:#2E2F33; border:none; color:var(--text-dim); display:flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0; }
+.tx-modal-topbar-btn:active{ opacity:0.7; }
+
+.tx-modal-center{ display:flex; flex-direction:column; align-items:center; gap:8px; margin:22px 0 24px; }
+.tx-modal-circle{ width:60px; height:60px; border-radius:50%; display:flex; align-items:center; justify-content:center; }
+.tx-modal-circle.out{ background:#2A2B30; }
+.tx-modal-circle.in{ background:rgba(52,199,89,0.13); }
+.tx-modal-circle.swap{ background:#2A2B30; }
+.tx-modal-big-amount{ font-size:30px; font-weight:800; letter-spacing:-0.03em; color:var(--text); margin-top:4px; }
+.tx-modal-big-amount.in{ color:#34C759; }
+.tx-modal-sub-amount{ font-size:13px; color:var(--text-dim); margin-top:-2px; }
+
+.tx-status-pill{ display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:700; padding:4px 12px; border-radius:100px; margin-top:2px; }
+.tx-status-pill .dot{ width:6px; height:6px; border-radius:50%; }
+.tx-status-pill.completed{ color:#34C759; background:rgba(52,199,89,0.12); }
+.tx-status-pill.completed .dot{ background:#34C759; }
+.tx-status-pill.pending{ color:#FF9F0A; background:rgba(255,159,10,0.12); }
+.tx-status-pill.pending .dot{ background:#FF9F0A; }
+
+.tx-card{ background:#2A2B30; border-radius:16px; padding:0 16px; margin-bottom:10px; }
+.tx-detail-row{ display:flex; justify-content:space-between; align-items:center; padding:13px 0; border-bottom:1px solid rgba(255,255,255,0.06); gap:12px; }
+.tx-detail-row:last-child{ border-bottom:none; }
+.tx-detail-label{ font-size:13.5px; color:var(--text-dim); flex-shrink:0; display:flex; align-items:center; gap:4px; }
+.tx-detail-value{ font-size:13.5px; font-weight:600; color:var(--text); text-align:right; word-break:break-all; }
+.tx-detail-value.green{ color:#34C759; }
+
+.tx-hash-value{ font-family:'SF Mono',monospace; font-size:12px; }
+.tx-copy-btn{ display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:var(--text-dim); }
+.tx-copy-btn.copied{ color:#34C759; }
+
+.empty-state{
+  flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:10px; padding-bottom:60px;
+}
+.empty-state-ico{
+  width:56px; height:56px; border-radius:50%;
+  background:#232428; color:var(--text-dim);
+  display:flex; align-items:center; justify-content:center;
+  margin-bottom:4px;
+}
+.empty-state-title{ font-size:15px; font-weight:700; color:var(--text); }
+.empty-state-sub{ font-size:13px; color:var(--text-dim); }
+
+.nft-grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:0 16px 16px; }
+.nft-card{
+  background:#232428; border:1px solid var(--border); border-radius:18px;
+  padding:12px 12px 13px; cursor:pointer; position:relative; overflow:hidden;
+}
+.nft-card:active{ background:#292a2f; }
+.nft-card-stage{
+  width:100%; aspect-ratio:1; border-radius:14px; margin-bottom:10px;
+  display:flex; align-items:center; justify-content:center; position:relative; overflow:hidden;
+}
+.nft-card-name{ font-size:13.5px; font-weight:700; color:var(--text); margin-bottom:2px; }
+.nft-card-sub{ font-size:11.5px; color:var(--text-dim); }
+.nft-worn-badge{
+  position:absolute; top:8px; right:8px; background:rgba(52,199,89,0.16); color:#34C759;
+  font-size:10px; font-weight:800; padding:3px 8px; border-radius:100px; letter-spacing:0.02em;
+}
+.nft-buy-card{
+  background:linear-gradient(145deg,#2A2B30,#1E1F23); border:1px dashed var(--border); border-radius:18px;
+  padding:12px 12px 13px; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  min-height:170px; gap:8px;
+}
+.nft-buy-plus{
+  width:38px; height:38px; border-radius:50%; background:#2E2F33; color:var(--text-dim);
+  display:flex; align-items:center; justify-content:center;
+}
+.nft-buy-card-label{ font-size:12.5px; font-weight:700; color:var(--text); text-align:center; }
+.nft-buy-card-price{ font-size:11.5px; color:var(--text-dim); }
+
+.pepe-stage{ background:radial-gradient(circle at 50% 35%, #33362E 0%, #17181B 78%); position:relative; overflow:hidden; }
+.pepe-stage.small{ }
+.pepe-lottie{ width:82%; height:82%; position:relative; }
+.pepe-stage.big .pepe-lottie{ width:88%; height:88%; }
+.pepe-lottie-static, .pepe-lottie-anim{ position:absolute; inset:0; width:100%; height:100%; }
+.pepe-lottie-static{ object-fit:contain; opacity:1; transition:opacity 0.25s ease; }
+.pepe-lottie-anim{ opacity:0; transition:opacity 0.25s ease; }
+.pepe-lottie.pepe-lottie-ready .pepe-lottie-static{ opacity:0; }
+.pepe-lottie.pepe-lottie-ready .pepe-lottie-anim{ opacity:1; }
+.nft-detail-header{ display:flex; flex-direction:column; align-items:center; gap:10px; padding:8px 0 18px; }
+.nft-detail-stage{ width:180px; height:180px; border-radius:24px; }
+.nft-detail-name{ font-size:19px; font-weight:800; color:var(--text); margin-top:6px; }
+.nft-detail-edition{ font-size:13px; color:var(--text-dim); }
+
+.bottom-nav{
+  flex-shrink:0; height:76px; min-height:76px;
+  display:flex; justify-content:center; align-items:center;
+  padding: 0 16px 22px;
+  position:relative; z-index:25; background:#2A2B2F;
+}
+.nav-bar{
+  background:#4A4A4D; border-radius:100px;
+  display:flex; align-items:center; gap:4px;
+  padding:7px; width:100%;
+}
+.nav-item{
+  flex:1; height:40px; border-radius:100px;
+  display:flex; align-items:center; justify-content:center;
+  color:rgba(255,255,255,0.75); cursor:pointer;
+}
+.nav-item.active{ background:var(--accent); color:#fff; }
+
+.home-indicator{
+  position:absolute; bottom:8px; left:50%; transform:translateX(-50%);
+  width:134px; height:5px; border-radius:100px; background:rgba(0,0,0,0.2); z-index:20;
+}
+.screen{ display:none; flex:1; flex-direction:column; min-height:0; opacity:0; }
+.screen.active{ display:flex; opacity:1; }
+
+.screen{
+  animation: none;
+}
+.screen.enter-forward{ animation: slideInForward 0.38s cubic-bezier(.25,.85,.35,1) forwards; }
+.screen.enter-back{ animation: slideInBack 0.34s cubic-bezier(.25,.85,.35,1) forwards; }
+@keyframes slideInForward{
+  from{ opacity:0; transform: translateX(28px); }
+  to{ opacity:1; transform: translateX(0); }
+}
+@keyframes slideInBack{
+  from{ opacity:0; transform: translateX(-20px); }
+  to{ opacity:1; transform: translateX(0); }
+}
+
+.token-row{ opacity:1; }
+.token-row.token-row-enter{
+  opacity:0;
+  animation: rowIn 0.4s cubic-bezier(.2,.8,.3,1) forwards;
+}
+.token-row.token-row-enter:nth-child(1){ animation-delay: 0.03s; }
+.token-row.token-row-enter:nth-child(2){ animation-delay: 0.08s; }
+.token-row.token-row-enter:nth-child(3){ animation-delay: 0.13s; }
+.token-row.token-row-enter:nth-child(4){ animation-delay: 0.18s; }
+@keyframes rowIn{
+  from{ opacity:0; transform: translateY(10px); }
+  to{ opacity:1; transform: translateY(0); }
+}
+
+.balance-card{
+  animation: cardIn 0.45s cubic-bezier(.22,.85,.3,1.1) both;
+}
+@keyframes cardIn{
+  from{ opacity:0; transform: translateY(-8px) scale(0.98); }
+  to{ opacity:1; transform: translateY(0) scale(1); }
+}
+
+.nav-bar{ position:relative; }
+.nav-pill-bg{
+  position:absolute; top:7px; bottom:7px; left:7px;
+  width:calc((100% - 14px) / 5);
+  background:var(--accent); border-radius:100px;
+  transition: transform 0.32s cubic-bezier(.3,.9,.35,1.05);
+  z-index:0;
+}
+.nav-item{ position:relative; z-index:1; transition: color 0.2s ease; }
+.nav-item:active{ transform: scale(0.88); transition: transform 0.1s ease; }
+.nav-item.active{ background:transparent; color:#fff; }
+
+.tab-pill, .tab-plain{ transition: color 0.22s ease; }
+.tab-pill-bg{
+  position:absolute; top:0; left:0;
+  border-radius:100px; background:var(--card);
+  transition: transform 0.3s cubic-bezier(.3,.9,.35,1.05), width 0.3s cubic-bezier(.3,.9,.35,1.05);
+  z-index:0;
+  will-change: transform, width;
+  pointer-events:none;
+}
+
+.tab-panel{ display:none; opacity:0; }
+.tab-panel.active{ display:flex; flex-direction:column; flex:1; min-height:0; animation: tabFadeIn 0.22s ease forwards; }
+@keyframes tabFadeIn{ from{ opacity:0; transform:translateY(4px); } to{ opacity:1; transform:translateY(0); } }
+
+.btn, .deposit-btn, .card-action-ico, .card-icon-btn, .back-btn{
+  transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.15s ease;
+}
+.btn:active, .deposit-btn:active{ transform: scale(0.97); opacity:0.9; }
+.card-action-ico:active, .card-icon-btn:active, .back-btn:active{ transform: scale(0.88); background:rgba(255,255,255,0.18); }
+.card-action:active .card-action-ico{ transform: scale(0.88); }
+
+@keyframes txIconPop{ 0%{ transform:scale(0.6); opacity:0; } 60%{ transform:scale(1.06); opacity:1; } 100%{ transform:scale(1); opacity:1; } }
+.tx-modal-backdrop.show .tx-modal-circle{ animation: txIconPop 0.32s cubic-bezier(.3,1.2,.4,1) both; }
+
+.qr-card{ animation: cardIn 0.4s cubic-bezier(.22,.85,.3,1.1) both; }
+.qr-box svg{ animation: qrReveal 0.5s ease 0.1s both; }
+@keyframes qrReveal{
+  from{ opacity:0; transform: scale(0.85); }
+  to{ opacity:1; transform: scale(1); }
+}
+
+.field-card{
+  opacity:0;
+  animation: rowIn 0.35s cubic-bezier(.2,.8,.3,1) forwards;
+}
+.field-card:nth-child(1){ animation-delay: 0.02s; }
+.field-card:nth-child(2){ animation-delay: 0.08s; }
+
+.empty-state{ animation: cardIn 0.4s cubic-bezier(.22,.85,.3,1.1) both 0.05s; }
+@media (prefers-reduced-motion: reduce){
+  .screen, .token-row, .balance-card, .qr-card, .qr-box svg, .field-card, .empty-state{
+    animation: none !important;
+  }
+}
+
+.banned-overlay{
+  position:fixed; inset:0; z-index:99999;
+  background:#0A0A0C;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding:32px 28px;
+  color:#fff;
+}
+.banned-overlay.hidden{ display:none; }
+.banned-icon{
+  width:72px; height:72px; border-radius:50%;
+  background:rgba(255,75,75,0.12); border:1.5px solid rgba(255,75,75,0.3);
+  display:flex; align-items:center; justify-content:center;
+  margin-bottom:22px;
+}
+.banned-title{ font-size:21px; font-weight:800; }
+.banned-reason-label{ font-size:12px; font-weight:700; color:rgba(255,255,255,0.4); text-transform:uppercase; letter-spacing:0.05em; margin-top:22px; }
+.banned-reason{
+  font-size:14.5px; line-height:1.5; color:rgba(255,255,255,0.85);
+  margin-top:8px; max-width:300px;
+  background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1);
+  border-radius:14px; padding:14px 16px;
+}
+.banned-noreason{ font-size:13.5px; color:rgba(255,255,255,0.4); margin-top:10px; }
+
+.nochar-overlay{
+  position:fixed; inset:0; z-index:99998;
+  background:#0A0A0C;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding:32px 28px;
+  color:#fff;
+}
+.nochar-overlay.hidden{ display:none; }
+.nochar-icon{
+  width:72px; height:72px; border-radius:50%;
+  background:rgba(155,123,255,0.12); border:1.5px solid rgba(155,123,255,0.3);
+  display:flex; align-items:center; justify-content:center;
+  margin-bottom:22px;
+}
+.nochar-title{ font-size:21px; font-weight:800; }
+.nochar-sub{
+  font-size:14.5px; line-height:1.5; color:rgba(255,255,255,0.65);
+  margin-top:10px; max-width:300px;
+}
+.nochar-btn{
+  margin-top:24px; padding:14px 26px; border-radius:14px; border:none;
+  background:#fff; color:#0A0A0C; font-size:15px; font-weight:800; cursor:pointer;
+}
+.nochar-btn:active{ opacity:.85; }
+</style>
+</head>
+<body data-page="wallet">
+
+<div class="device-wrap" id="deviceWrap">
+<div class="device">
+  <div class="notch"></div>
+  <div class="statusbar">
+    <span id="clock">9:41</span>
+    <span style="display:flex; gap:5px; align-items:center;">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="none"><path d="M8 2.5C10.5 2.5 12.7 3.5 14.3 5.1L15.4 4C13.5 2 10.9 0.8 8 0.8C5.1 0.8 2.5 2 0.6 4L1.7 5.1C3.3 3.5 5.5 2.5 8 2.5Z" fill="#E8E8E8"/><path d="M8 6C9.4 6 10.6 6.5 11.6 7.4L8 11L4.4 7.4C5.4 6.5 6.6 6 8 6Z" fill="#E8E8E8"/></svg>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="none"><rect x="0" y="7" width="3" height="5" rx="0.5" fill="#E8E8E8"/><rect x="5" y="4.5" width="3" height="7.5" rx="0.5" fill="#E8E8E8"/><rect x="10" y="2" width="3" height="10" rx="0.5" fill="#E8E8E8"/><rect x="15" y="0" width="3" height="12" rx="0.5" fill="#E8E8E8"/></svg>
+      <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="#E8E8E8" opacity="0.4"/><rect x="2.5" y="2.5" width="14" height="7" rx="1.2" fill="#E8E8E8"/><rect x="21.5" y="4" width="1.5" height="4" rx="0.7" fill="#E8E8E8" opacity="0.4"/></svg>
+    </span>
+  </div>
+
+  <div class="topbar">
+    <div class="profile-orb">
+      <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.5" stroke="#C8C8CC" stroke-width="1.8"/><path d="M4.5 20c1.5-3.5 4.5-5.5 7.5-5.5s6 2 7.5 5.5" stroke="#C8C8CC" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </div>
+    <div style="display:flex; gap:10px;"></div>
+  </div>
+
+  <div class="content">
+
+    
+    <div class="screen active" id="screen-home">
+      <div class="balance-card">
+        <div class="card-top">
+          <div class="account-select" style="cursor:default;">
+            <span class="wallet-ico">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="18" height="13" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="M3 9h18" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="14" r="1.4" fill="currentColor"/></svg>
+            </span>
+            <span id="accountLabel">Wallet</span>
+          </div>
+          <div class="card-icons">
+            <div class="card-icon-btn" onclick="goTo('history')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="4" y="3" width="16" height="18" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="balance-row">
+          <div class="balance-left">
+            <div class="amount" id="balanceAmount" style="opacity:0.35">$—</div>
+            <div class="change" id="balanceChange"></div>
+          </div>
+          <button class="deposit-btn" onclick="goTo('receive')">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="#ECECEC" stroke-width="2.6" stroke-linecap="round"/></svg>
+            Deposit
+          </button>
+        </div>
+
+        <div class="card-actions">
+          <div class="card-action" onclick="goTo('send')">
+            <div class="card-action-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 19V5M12 5L6 11M12 5l6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <span>Send</span>
+          </div>
+          <div class="card-action" onclick="goTo('receive')">
+            <div class="card-action-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M12 19l-6-6M12 19l6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <span>Receive</span>
+          </div>
+          <div class="card-action" onclick="goTo('buysell')">
+            <div class="card-action-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M7 8l-4 4 4 4M17 8l4 4-4 4M3 12h18" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <span>Buy & Sell</span>
+          </div>
+          <div class="card-action" onclick="goTo('swap')">
+            <div class="card-action-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="4" y="6" width="16" height="4" rx="1" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="14" width="16" height="4" rx="1" stroke="currentColor" stroke-width="1.8"/></svg></div>
+            <span>Swap</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabs-row" id="tabsRow">
+        <div class="tab-pill-bg" id="tabPillBg"></div>
+        <div class="tab-pill" id="tabCrypto" onclick="setTab('crypto')">Crypto</div>
+        <div class="tab-plain" id="tabNFTs" onclick="setTab('nfts')">NFTs</div>
+        <div class="tab-plain" id="tabTokens" onclick="setTab('tokens')">Tokens</div>
+      </div>
+
+      <div class="tab-panel active" id="panel-crypto">
+      <div class="token-list" id="tokenList">
+        
+      </div>
+      </div>
+
+      <div class="tab-panel" id="panel-nfts">
+        <div class="nft-grid" id="nftGrid"></div>
+      </div>
+
+      <div class="tab-panel" id="panel-tokens">
+        <div class="empty-state">
+          <div class="empty-state-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M9 12h6M12 9v6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
+          <div class="empty-state-title">Список токенов пуст</div>
+          <div class="empty-state-sub">Добавьте токен, чтобы отслеживать баланс</div>
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="screen" id="screen-send">
+      <div class="subscreen">
+        <div class="subscreen-header">
+          <div class="back-btn" onclick="goTo('home')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h2>Send</h2>
+        </div>
+        <div class="field-card" style="position:relative;">
+          <div class="field-label">Кому</div>
+          <input class="field-input" id="sendHandleInput" placeholder="Username, имя, фамилия или отчество" autocomplete="off" oninput="onSendHandleInput()" onfocus="onSendHandleInput()">
+          <div id="sendHandleStatus" style="font-size:12.5px; margin-top:6px; color:var(--text-dim);"></div>
+          <div id="sendResultsList" class="send-results-list"></div>
+        </div>
+        <div class="field-card">
+          <div class="field-label">Amount (USD)</div>
+          <div class="amount-row">
+            <input class="amount-input" id="sendAmountInput" placeholder="0.00" inputmode="decimal">
+          </div>
+        </div>
+        <div id="sendErrorBox" style="color:#E5484D; font-size:13px; padding:0 4px; min-height:16px;"></div>
+        <div style="flex:1"></div>
+        <button class="btn btn-primary" id="sendSubmitBtn" onclick="submitSend()">Send</button>
+      </div>
+    </div>
+
+    
+    <div class="screen" id="screen-receive">
+      <div class="subscreen" style="justify-content:center;">
+        <div class="subscreen-header">
+          <div class="back-btn" onclick="goTo('home')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h2>Receive</h2>
+        </div>
+        <div class="qr-card" style="align-items:center; text-align:center; padding:28px 20px;">
+          <div class="empty-state-title" style="margin-bottom:6px;">Ваш Telegram @username</div>
+          <div class="address-box" id="myHandleBox">@...</div>
+          <div class="empty-state-sub" style="margin-top:10px;">Поделитесь своим @username или ФИО персонажа, чтобы вам могли перевести средства через Send</div>
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="screen" id="screen-buysell">
+      <div class="subscreen">
+        <div class="subscreen-header">
+          <div class="back-btn" onclick="goTo('home')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h2>Buy & Sell</h2>
+        </div>
+        <div class="tabs-row" id="bsTabsRow" style="position:relative; margin:0 0 14px;">
+          <div class="tab-pill-bg" id="bsTabPillBg"></div>
+          <div class="tab-pill" id="bsTabBuy" onclick="setBsTab('buy')">Buy</div>
+          <div class="tab-plain" id="bsTabSell" onclick="setBsTab('sell')">Sell</div>
+        </div>
+        <div class="field-card">
+          <div class="field-label">Asset</div>
+          <select id="bsAssetSelect" class="field-input" onchange="updateBsPreview()" style="background:transparent; border:none; font-size:16px; font-weight:600; width:100%;">
+            <option value="BTC">Bitcoin (BTC)</option>
+            <option value="ETH">Ethereum (ETH)</option>
+            <option value="USDT">Tether (USDT)</option>
+            <option value="USDC">USD Coin (USDC)</option>
+            <option value="XRP">XRP (XRP)</option>
+            <option value="SOL">Solana (SOL)</option>
+            <option value="BNB">BNB (BNB)</option>
+            <option value="DOGE">Dogecoin (DOGE)</option>
+            <option value="ADA">Cardano (ADA)</option>
+            <option value="TON">Toncoin (TON)</option>
+          </select>
+        </div>
+        <div class="field-card">
+          <div class="field-label" id="bsAmountLabel">Amount (USD)</div>
+          <div class="amount-row">
+            <input class="amount-input" id="bsAmountInput" placeholder="0.00" inputmode="decimal" oninput="updateBsPreview()">
+            <button type="button" id="bsMaxBtn" onclick="fillBsMaxAmount()" style="display:none; flex-shrink:0; margin-left:8px; padding:6px 12px; border-radius:10px; border:1.5px solid var(--border, rgba(127,127,127,0.25)); background:transparent; color:var(--accent); font-size:12.5px; font-weight:700; cursor:pointer;">All</button>
+          </div>
+        </div>
+        <div id="bsPreview" style="font-size:13px; color:var(--text-dim); padding:0 4px 6px;"></div>
+        <div id="bsErrorBox" style="color:#E5484D; font-size:13px; padding:0 4px; min-height:16px;"></div>
+        <div style="flex:1"></div>
+        <button class="btn btn-primary" id="bsSubmitBtn" onclick="submitBuySell()">Buy</button>
+      </div>
+    </div>
+
+    
+    <div class="screen" id="screen-swap">
+      <div class="subscreen">
+        <div class="subscreen-header">
+          <div class="back-btn" onclick="goTo('home')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h2>Swap</h2>
+        </div>
+        <div class="field-card">
+          <div class="field-label">From</div>
+          <div class="amount-row">
+            <input class="amount-input" id="swapFromAmount" placeholder="0.0" inputmode="decimal" oninput="updateSwapPreview()">
+            <select id="swapFromAsset" onchange="updateSwapPreview()" style="border:none; background:transparent; font-weight:700; font-size:14px;">
+              <option value="BTC">BTC</option><option value="ETH">ETH</option><option value="USDT">USDT</option>
+              <option value="USDC">USDC</option><option value="XRP">XRP</option><option value="SOL">SOL</option>
+              <option value="BNB">BNB</option><option value="DOGE">DOGE</option><option value="ADA">ADA</option><option value="TON">TON</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-card">
+          <div class="field-label">To</div>
+          <div class="amount-row">
+            <input class="amount-input" id="swapToAmount" placeholder="0.0" disabled>
+            <select id="swapToAsset" onchange="updateSwapPreview()" style="border:none; background:transparent; font-weight:700; font-size:14px;">
+              <option value="ETH">ETH</option><option value="BTC">BTC</option><option value="USDT">USDT</option>
+              <option value="USDC">USDC</option><option value="XRP">XRP</option><option value="SOL">SOL</option>
+              <option value="BNB">BNB</option><option value="DOGE">DOGE</option><option value="ADA">ADA</option><option value="TON">TON</option>
+            </select>
+          </div>
+        </div>
+        <div id="swapErrorBox" style="color:#E5484D; font-size:13px; padding:0 4px; min-height:16px;"></div>
+        <div style="flex:1"></div>
+        <button class="btn btn-primary" id="swapSubmitBtn" onclick="submitSwap()">Swap</button>
+      </div>
+    </div>
+
+    
+    <div class="screen" id="screen-settings">
+      <div class="subscreen">
+        <div class="subscreen-header">
+          <div class="back-btn" onclick="goTo('home')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h2>Settings</h2>
+        </div>
+
+        <div class="field-card" style="display:flex; align-items:center; gap:12px;">
+          <div class="profile-orb" style="width:44px; height:44px;">
+            <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.5" stroke="#C8C8CC" stroke-width="1.8"/><path d="M4.5 20c1.5-3.5 4.5-5.5 7.5-5.5s6 2 7.5 5.5" stroke="#C8C8CC" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </div>
+          <div style="flex:1; min-width:0;">
+            <div style="font-weight:700; font-size:14.5px;" id="settingsHandle">@...</div>
+            <div style="font-size:12px; color:var(--text-dim);">Wallet ID</div>
+          </div>
+          <div class="settings-row-ico" style="cursor:pointer;" id="copyHandleBtn" onclick="copySettingsHandle()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="9" y="9" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1" stroke="currentColor" stroke-width="1.8"/></svg>
+          </div>
+        </div>
+
+        <div class="settings-group-label">Приватность</div>
+        <div class="settings-card">
+          <div class="settings-row">
+            <div class="settings-row-ico">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/></svg>
+            </div>
+            <div class="settings-row-body">
+              <div class="settings-row-title">Скрывать баланс</div>
+              <div class="settings-row-sub">Показывать •••• вместо суммы</div>
+            </div>
+            <div class="toggle" id="toggleHideBalance" onclick="toggleSetting('hideBalance', this)"><div class="toggle-knob"></div></div>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-ico">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="5" y="11" width="14" height="9" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V7a4 4 0 018 0v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </div>
+            <div class="settings-row-body">
+              <div class="settings-row-title">PIN-код на отправку</div>
+              <div class="settings-row-sub" id="pinStatusSub">Не установлен</div>
+            </div>
+            <div class="toggle" id="togglePin" onclick="togglePinLock(this)"><div class="toggle-knob"></div></div>
+          </div>
+        </div>
+
+        <div class="settings-group-label">Уведомления в Telegram</div>
+        <div class="settings-card">
+          <div class="settings-row">
+            <div class="settings-row-ico">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.7 21a2 2 0 01-3.4 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </div>
+            <div class="settings-row-body">
+              <div class="settings-row-title">Входящие переводы</div>
+              <div class="settings-row-sub">Сообщение в личку с ботом при получении денег</div>
+            </div>
+            <div class="toggle on" id="toggleNotifyIn" onclick="toggleSetting('notifyIn', this)"><div class="toggle-knob"></div></div>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-ico">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </div>
+            <div class="settings-row-body">
+              <div class="settings-row-title">Колебания курса</div>
+              <div class="settings-row-sub">Сообщение в личку при резком движении цены (&gt;5%)</div>
+            </div>
+            <div class="toggle" id="toggleNotifyPrice" onclick="toggleSetting('notifyPrice', this)"><div class="toggle-knob"></div></div>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-ico">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="settings-row-body">
+              <div class="settings-row-title">Сообщения в Telegram</div>
+              <div class="settings-row-sub">Сообщение в личку с ботом, когда вам пишут в чате</div>
+            </div>
+            <div class="toggle on" id="toggleNotifyTelegramDm" onclick="toggleSetting('notifyTelegramDm', this)"><div class="toggle-knob"></div></div>
+          </div>
+        </div>
+        <div style="font-size:11.5px; color:var(--text-dim); padding:0 4px 8px; line-height:1.5;">
+          💬 Уведомления приходят в личные сообщения с ботом в Telegram. Если бот ещё не запущен — откройте его и нажмите /start.
+        </div>
+
+        <div style="flex:1"></div>
+      </div>
+    </div>
+
+    
+    <div class="tx-modal-backdrop" id="pinModalBackdrop" onclick="if(event.target===this) closePinModal()">
+      <div class="tx-modal">
+        <div class="tx-modal-handle"></div>
+        <div style="text-align:center; font-weight:700; font-size:15px; margin-bottom:2px;" id="pinModalTitle">Придумайте PIN</div>
+        <div style="text-align:center; font-size:12.5px; color:var(--text-dim); margin-bottom:4px;" id="pinModalSub">4 цифры для подтверждения переводов</div>
+        <div class="pin-dots" id="pinDots">
+          <div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div>
+        </div>
+        <div class="pin-keypad" id="pinKeypad">
+          <div class="pin-key" onclick="pinPress('1')">1</div><div class="pin-key" onclick="pinPress('2')">2</div><div class="pin-key" onclick="pinPress('3')">3</div>
+          <div class="pin-key" onclick="pinPress('4')">4</div><div class="pin-key" onclick="pinPress('5')">5</div><div class="pin-key" onclick="pinPress('6')">6</div>
+          <div class="pin-key" onclick="pinPress('7')">7</div><div class="pin-key" onclick="pinPress('8')">8</div><div class="pin-key" onclick="pinPress('9')">9</div>
+          <div class="pin-key empty"></div><div class="pin-key" onclick="pinPress('0')">0</div>
+          <div class="pin-key" onclick="pinBackspace()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M21 4H8l-7 8 7 8h13a1 1 0 001-1V5a1 1 0 00-1-1z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14.5 9.5l-5 5M9.5 9.5l5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></div>
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="screen" id="screen-history">
+      <div class="subscreen">
+        <div class="subscreen-header">
+          <div class="back-btn" onclick="goTo('home')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h2>Activity</h2>
+        </div>
+        <div class="empty-state" id="historyEmpty">
+          <div class="empty-state-ico">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><rect x="4" y="3" width="16" height="18" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </div>
+          <div class="empty-state-title">Пока нет активности</div>
+          <div class="empty-state-sub">Ваши транзакции появятся здесь</div>
+        </div>
+        <div id="historyList" style="overflow-y:auto; flex:1;"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="bottom-nav">
+    <div class="nav-bar">
+      <div class="nav-pill-bg" id="navPillBg"></div>
+      <div class="nav-item active" onclick="goTo('home')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M3 10.5L12 3l9 7.5V21a1 1 0 01-1 1h-5v-7H9v7H4a1 1 0 01-1-1V10.5z" fill="currentColor"/></svg>
+      </div>
+      <div class="nav-item" onclick="goTo('history')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>
+      </div>
+      <div class="nav-item" onclick="goTo('buysell')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 100 18V3z" fill="currentColor"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/></svg>
+      </div>
+      <div class="nav-item" onclick="goTo('receive')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="18" height="13" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="M3 9h18" stroke="currentColor" stroke-width="2"/></svg>
+      </div>
+      <div class="nav-item" onclick="goTo('settings')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009.6 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 8.6a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" stroke="currentColor" stroke-width="1.6"/></svg>
+      </div>
+    </div>
+  </div>
+  <div class="home-indicator"></div>
+</div>
+</div>
+
+<div class="tx-modal-backdrop" id="txModalBackdrop" onclick="if(event.target===this) closeTxModal()">
+  <div class="tx-modal">
+    <div class="tx-modal-handle"></div>
+    <div class="tx-modal-topbar">
+      <button class="tx-modal-topbar-btn" onclick="shareTxModal()" title="Поделиться">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M16 6l-4-4-4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="2" x2="12" y2="15" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+      </button>
+      <div class="tx-modal-topbar-title" id="txModalTitle">Детали</div>
+      <button class="tx-modal-topbar-btn" onclick="closeTxModal()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div id="txModalBody"></div>
+  </div>
+</div>
+
+<script src="main.js"></script>
+
+<div class="banned-overlay hidden" id="bannedOverlay">
+  <div class="banned-icon">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#FF4B4B" stroke-width="1.8"/><path d="M6.5 6.5l11 11" stroke="#FF4B4B" stroke-width="1.8" stroke-linecap="round"/></svg>
+  </div>
+  <div class="banned-title">Вы заблокированы</div>
+  <div class="banned-reason-label" id="bannedReasonLabel" style="display:none;">Причина</div>
+  <div class="banned-reason" id="bannedReasonText" style="display:none;"></div>
+  <div class="banned-noreason" id="bannedNoReason" style="display:none;">Причина не указана.</div>
+</div>
+
+<div class="nochar-overlay hidden" id="noCharOverlay">
+  <div class="nochar-icon">
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" stroke="#9B7BFF" stroke-width="1.8"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6" stroke="#9B7BFF" stroke-width="1.8" stroke-linecap="round"/></svg>
+  </div>
+  <div class="nochar-title">Нужен персонаж</div>
+  <div class="nochar-sub">Чтобы пользоваться кошельком, подайте анкету персонажа в USA.gov и дождитесь одобрения.</div>
+  <button class="nochar-btn" id="noCharGovBtn">Перейти в USA.gov</button>
+</div>
+</body>
+</html>
