@@ -25,7 +25,7 @@ App.index = function() {
     if(tgRoot){ tgRoot.ready(); tgRoot.expand(); }
   } catch(e){ console.warn('[init] tg.ready/expand failed', e); }
 
-  const API_BASE = 'https://pdkxpsljxjz267lxkzllz72849.bonto.run';
+  const API_BASE = 'https://cotphone.fly.dev';
   (function(){ fetch(API_BASE + '/health',{method:'GET',cache:'no-store'}).catch(()=>{}); })();
 
   // ── Тех. работы: гейт запускается СРАЗУ, отдельно от логина/gateAdminIcon
@@ -850,7 +850,7 @@ App.index = function() {
 
 App.walletApp = function() {
 
-  const API_BASE = 'https://pdkxpsljxjz267lxkzllz72849.bonto.run';
+  const API_BASE = 'https://cotphone.fly.dev';
 
   let AUTH_TOKEN = sessionStorage.getItem('authToken') || null;
   let CURRENT_USER = null;
@@ -2235,7 +2235,7 @@ App.walletApp = function() {
 
 App.telegramApp = function() {
 
-  const API_BASE = 'https://pdkxpsljxjz267lxkzllz72849.bonto.run';
+  const API_BASE = 'https://cotphone.fly.dev';
 
   (function(){ fetch(API_BASE + '/health', {method:'GET', cache:'no-store'}).catch(()=>{}); })();
 
@@ -4496,7 +4496,7 @@ App.telegramApp = function() {
 
 App.instagramApp = function() {
 
-  const API_BASE = 'https://pdkxpsljxjz267lxkzllz72849.bonto.run';
+  const API_BASE = 'https://cotphone.fly.dev';
 
   (function(){ fetch(API_BASE + '/health', {method:'GET', cache:'no-store'}).catch(()=>{}); })();
 
@@ -5935,7 +5935,7 @@ App.instagramApp = function() {
 
 App.darknetApp = function() {
 
-  const API_BASE = 'https://pdkxpsljxjz267lxkzllz72849.bonto.run';
+  const API_BASE = 'https://cotphone.fly.dev';
   let AUTH_TOKEN = sessionStorage.getItem('authToken') || null;
 
   window.addEventListener('error', (e) => {
@@ -7402,7 +7402,7 @@ App.darknetApp = function() {
 
 App.adminPanelApp = function() {
 
-  const API_BASE = 'https://pdkxpsljxjz267lxkzllz72849.bonto.run';
+  const API_BASE = 'https://cotphone.fly.dev';
 
   function photoSrc(v){
     if(!v) return '';
@@ -9665,7 +9665,7 @@ App.usaGovCharacterApp = function() {
     high: '<path d="M4 12h16M16 6l4 6-4 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
   };
 
-  const API_BASE = 'https://pdkxpsljxjz267lxkzllz72849.bonto.run';
+  const API_BASE = 'https://cotphone.fly.dev';
 
   let AUTH_TOKEN = sessionStorage.getItem('authToken') || null;
   let CURRENT_USER = null;
@@ -11599,7 +11599,7 @@ App.mapApp = function() {
     return { px: Math.round(px), py: Math.round(py) };
   }
 
-  const API_BASE = 'https://pdkxpsljxjz267lxkzllz72849.bonto.run';
+  const API_BASE = 'https://cotphone.fly.dev';
   let AUTH_TOKEN = sessionStorage.getItem('authToken') || null;
 
   let FORWARDED_INIT_DATA = null;
@@ -11986,7 +11986,7 @@ App.mapApp = function() {
 
 App.forbesApp = function() {
 
-  const API_BASE = 'https://pdkxpsljxjz267lxkzllz72849.bonto.run';
+  const API_BASE = 'https://cotphone.fly.dev';
   let AUTH_TOKEN = sessionStorage.getItem('authToken') || null;
 
   let FORWARDED_INIT_DATA = null;
@@ -12756,7 +12756,7 @@ App.vpnApp = function() {
 
 App.businessApp = function() {
 
-  const API_BASE = 'https://pdkxpsljxjz267lxkzllz72849.bonto.run';
+  const API_BASE = 'https://cotphone.fly.dev';
   let AUTH_TOKEN = sessionStorage.getItem('authToken') || null;
   let CURRENT_USER_ID = null;
 
