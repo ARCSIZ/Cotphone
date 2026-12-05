@@ -52,9 +52,9 @@ async function listTables() {
 async function dumpTable(tableName) {
   // Идентификатор таблицы приходит из information_schema (сама БД), а не от
   // пользователя ввода — безопасно подставлять напрямую в SQL здесь.
-  const { rows } = await pool.query(`SELECT * FROM "${tableNa}"`);
+  const { rows } = await pool.query(`SELECT * FROM "${tableName}"`);
   return rows.map((row) => {
-    const out ()
+    const out = {};
     for (const [key, value] of Object.entries(row)) {
       if (Buffer.isBuffer(value)) {
         out[key] = { __bytea_base64__: value.toString('base64') };
@@ -216,6 +216,10 @@ let backupTimer = null;
  * сервера) и затем повторно каждые 6 часов, пока процесс жив.
  */
 function startDbBackupTimer() {
+  if (process.env.ENABLE_TELEGRAM_DB_BACKUP !== 'true') {
+    console.log('[dbBackup] disabled; set ENABLE_TELEGRAM_DB_BACKUP=true to enable');
+    return;
+  }
   if (backupTimer) return;
   // Первый бэкап — сразу при старте (не ждём первые 6 часов вхолостую).
   runBackupAndSend();
