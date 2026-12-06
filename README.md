@@ -1,57 +1,63 @@
-# USA.gov Suite — Backend (Этап 1: фундамент)
+# Cotphone — USA.gov Suite (бэкенд + фронтенд Telegram Mini App)
 
-Что уже готово в этом этапе:
-- Express-сервер с health-check (`/health`) — нужен, чтобы Render видел, что сервис жив.
-- Подключение к Postgres, авто-создание всех таблиц при старте (файл `src/db/schema.sql`).
-- Проверка подлинности Telegram (`src/telegramAuth.js`) — только реальные запросы из твоего
-  Telegram Mini App смогут авторизоваться, подделать это без токена бота нельзя.
-- Роут `POST /api/auth/telegram` — фронтенд шлёт сюда `initData`, получает `token` (JWT).
-- Роут `GET /api/auth/me` — проверка токена + получение своих данных.
-- Автоматическая выдача админ-прав пользователю с Telegram ID `5379659751` (задаётся в
-  переменной `ADMIN_TG_ID`, можно сменить не трогая код).
-- Автоматическое создание кошелька со стартовым балансом $1000 при первом входе.
+Бэкенд Telegram Mini App для Roblox RP: кошелёк и крипта, NFT, госанкеты
+(USA.gov), фракции, бизнесы, даркнет, клоны Telegram и Instagram, админка,
+API для Lua-бота игрового сервера.
 
-Следующие этапы допишут сюда: чат (сообщения/фото/presence), wallet (переводы/крипта/swap),
-Гов (анкеты) и Админку — это уже спроектировано в схеме БД (`src/db/schema.sql`), но роуты
-будут добавлены отдельными файлами позже, не ломая то, что уже работает.
+- **Бэкенд:** Node.js + Express + WebSocket, деплой на **Fly.io** (`cotphone.fly.dev`).
+- **База:** Postgres (Supabase), схема создаётся/дополняется автоматически при старте (`src/db/schema.sql`).
+- **Фронтенд:** папка `frontend/` (статика, деплой на Vercel), ходит в API по `https://cotphone.fly.dev`.
 
----
+## Переменные окружения
 
-## 1. Что тебе нужно сделать в @BotFather
+Задаются на Fly командой `fly secrets set KEY=value` (локально — в файле `.env`, см. `.env.example`).
 
-1. У тебя уже есть бот и токен — открой чат с [@BotFather](https://t.me/BotFather).
-2. Отправь `/mybots` → выбери своего бота → **Bot Settings** → **Menu Button** →
-   **Configure Menu Button** → укажи URL твоего будущего фронтенда (пока можно
-   заглушку, поменяешь позже) — это и есть точка входа в Mini App.
-3. Сохрани токен бота (`123456789:AA...`) — он понадобится в переменных окружения ниже.
+| Переменная | Обязательна | Описание |
+|---|---|---|
+| `DATABASE_URL` | да | строка подключения к Postgres |
+| `DATABASE_CA` | нет | CA-сертификат БД для полной проверки SSL (Supabase) |
+| `BOT_TOKEN` | да | токен бота из @BotFather |
+| `JWT_SECRET` | **да** | длинная случайная строка. **Без неё сервер не запустится** (кроме `NODE_ENV=development`) |
+| `ADMIN_TG_ID` | да | Telegram ID тех-админа |
+| `SERVER_API_KEY` | для Roblox | ключ Lua-бота (заголовок `x-server-key`); без него `/api/server` выключен |
+| `MINI_APP_URL` | да | URL фронтенда для кнопки бота |
+| `ADMIN_LOG_CHAT_ID`, `ADMIN_LOG_THREAD_ID` | нет | чат/топик для лога действий админов |
+| `ENABLE_TELEGRAM_DB_BACKUP` | нет | `true` — бэкап всей БД в личку тех-админу каждые 6 часов |
 
-## 2. Деплой на Render
+Сгенерировать секрет: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
 
-### 2.1 Создай базу данных
-1. В Render Dashboard → **New** → **PostgreSQL**.
-2. Любое имя, регион — ближайший к тебе.
-3. После создания зайди в неё → скопируй **Internal Database URL** (не External —
-   Internal быстрее и бесплатный по трафику, если сервис и БД в одном регионе Render).
+## Деплой на Fly.io
 
-### 2.2 Создай Web Service
-1. Render Dashboard → **New** → **Web Service**.
-2. Подключи свой git-репозиторий с этой папкой `backend/` (залей код на GitHub, если
-   ещё не залил — Render разворачивает именно из git).
-3. **Root Directory**: `backend` (если весь проект в одном репо вместе с фронтендом).
-4. **Build Command**: `npm install`
-5. **Start Command**: `npm start`
-6. **Instance Type**: Free (для начала хватит).
+```bash
+fly secrets set JWT_SECRET=... BOT_TOKEN=... DATABASE_URL=... ADMIN_TG_ID=... SERVER_API_KEY=... MINI_APP_URL=...
+fly deploy
+fly scale count 1      # ровно одна машина — см. ниже
+```
 
-### 2.3 Переменные окружения
-В настройках сервиса → **Environment** → добавь:
+⚠️ **Приложение должно работать ровно на одной машине и не засыпать** (`fly.toml`
+уже настроен: `auto_stop_machines = 'off'`, `min_machines_running = 1`). Внутри
+процесса работают таймеры зарплат, бот (long polling), курсы крипты и бэкапы, а
+WebSocket-чаты и лимиты запросов хранятся в памяти — на двух машинах сообщения
+терялись бы, а бот получал бы `409 Conflict` от Telegram.
 
-| Key | Value |
-|---|---|
-| `DATABASE_URL` | Internal Database URL из шага 2.1 |
-| `BOT_TOKEN` | токен твоего бота из BotFather |
-| `JWT_SECRET` | любая длинная случайная строка (см. `.env.example`, как сгенерировать) |
-| `ADMIN_TG_ID` | `5379659751` |
-| `SERVER_API_KEY` | любая длинная случайная строка — ключ для игрового сервера (Lua-бот шлёт его в заголовке `x-server-key`). Без этой переменной API для сервера отключено |
+Проверка: `https://cotphone.fly.dev/health` → `{"ok":true,...}`.
+
+Файлы (фото, аватарки) хранятся в Postgres (таблица `uploads`), а не на диске,
+поэтому переживают любой редеплой.
+
+## Защита экономики и API
+
+- Все суммы в USD округляются до центов **до** списания; всё, что начисляется
+  игроку при покупке/продаже/обмене крипты, округляется **вниз**. Минимальная
+  операция — $0.01. (Раньше округление позволяло бесконечно накручивать деньги.)
+- Изменяющие запросы ограничены по частоте (`src/middleware/rateLimit.js`):
+  60/мин на денежные разделы, 120/мин на остальное, 30/мин на вход. IP берётся
+  из `Fly-Client-IP`, подделать его нельзя. `/api/server` (Roblox) из лимита исключён.
+
+## Настройка бота в @BotFather
+
+`/mybots` → бот → **Bot Settings** → **Menu Button** → **Configure Menu Button** →
+URL фронтенда (тот же, что в `MINI_APP_URL`).
 
 ## API для игрового сервера (`/api/server`) — Lua-бот в Roblox
 
@@ -75,27 +81,7 @@
 Номер паспорта выдаётся при подаче анкеты (`passport_number` в таблице `gov_applications`,
 #1 у самой первой анкеты).
 
-7. Нажми **Create Web Service** — Render соберёт и задеплоит.
-8. После деплоя проверь: `https://твой-сервис.onrender.com/health` должен
-   вернуть `{"ok":true,...}`.
-
-⚠️ **Free-тариф Render "засыпает"** после ~15 минут без запросов и просыпается
-~30-50 секунд на первый запрос. Для теста это нормально, но учти это в UX (можно
-показать "загрузка..." дольше на первом заходе).
-
-⚠️ **Файлы (фото в чатах, аватарки, фото анкет) хранятся в базе данных Postgres,
-не на диске сервера.** Это сделано специально: Render Free не даёт постоянный
-диск — папка на файловой системе очищается при каждом редеплое/пересборке/
-рестарте, поэтому раньше все загруженные фото пропадали после каждого деплоя.
-Теперь загрузка (`POST /api/upload/image`) сразу пишет содержимое файла в таблицу
-`uploads` в Postgres, а раздача (`GET /api/upload/:id`) читает его оттуда же —
-это переживает любой редеплой так же надёжно, как и все остальные данные
-приложения (пользователи, чаты, баланс). Единственный минус — это чуть менее
-эффективно для очень больших объёмов трафика/файлов, чем объектное хранилище
-(S3-совместимое, например Cloudflare R2), но для этого проекта с лихвой
-достаточно и не требует заводить сторонний сервис/ключи.
-
-## 3. Как фронтенд будет работать с этим бэкендом
+## Как фронтенд будет работать с этим бэкендом
 
 Внутри Telegram Mini App глобально доступен объект `window.Telegram.WebApp`.
 У него есть `window.Telegram.WebApp.initData` — это та самая подписанная строка.
@@ -105,7 +91,7 @@
 ```js
 const initData = window.Telegram.WebApp.initData;
 
-const res = await fetch('https://твой-бэкенд.onrender.com/api/auth/telegram', {
+const res = await fetch('https://cotphone.fly.dev/api/auth/telegram', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ initData })
@@ -115,9 +101,6 @@ const { token, user } = await res.json();
 // Сохранить token (например в localStorage) и слать его в каждом следующем запросе:
 // headers: { Authorization: `Bearer ${token}` }
 ```
-
-Это подключим к твоим HTML-файлам на следующих этапах (Telegram-клон, Wallet, Гов, Админка) —
-каждый из них станет реальным клиентом этого API вместо localStorage-заглушек.
 
 ## API — Этап 2 (Telegram-клон)
 
@@ -174,13 +157,13 @@ const { token, user } = await res.json();
 - `POST /api/instagram/posts/:id/comments` — `{ text }` — добавить комментарий (до 1000 символов).
 - `DELETE /api/instagram/comments/:id` — удалить свой комментарий.
 
-## API — Этап 2 (Telegram-клон)
+## WebSocket
 
-### WebSocket (реалтайм) — `wss://твой-бэкенд.onrender.com/ws`
+### WebSocket (реалтайм) — `wss://cotphone.fly.dev/ws`
 
 Подключение и протокол:
 ```js
-const ws = new WebSocket('wss://твой-бэкенд.onrender.com/ws');
+const ws = new WebSocket('wss://cotphone.fly.dev/ws');
 ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token }));
 
 ws.onmessage = (e) => {
@@ -196,42 +179,32 @@ ws.send(JSON.stringify({ type: 'read', chatId }));
 ```
 
 Presence (`online: true/false`) обновляется автоматически при подключении/отключении сокета
-и рассылается всем, у кого есть чат с этим пользователем.
 
-## 4. Локальный запуск (для теста перед деплоем, если есть Node.js и Postgres локально)
+## Локальный запуск
 
 ```bash
-cd backend
-cp .env.example .env   # заполни реальными значениями
+cp .env.example .env   # заполни значения (для теста можно NODE_ENV=development без JWT_SECRET)
 npm install
 npm start
 ```
 
 Сервис поднимется на `http://localhost:3000`, `/health` должен ответить `{"ok":true}`.
 
----
-
 ## Структура проекта
 
 ```
-backend/
-├── package.json
-├── .env.example
-├── README.md
-├── uploads/                  ← больше не используется для хранения (оставлена для совместимости,
-│                                см. предупреждение про хранение файлов в Postgres выше)
+├── Dockerfile, fly.toml      ← деплой на Fly.io
+├── frontend/                 ← Mini App (main.js + отдельные HTML-приложения)
+├── data/                     ← манифест апгрейдов NFT
 └── src/
-    ├── server.js             ← точка входа, подключает HTTP + WebSocket
+    ├── server.js             ← точка входа: HTTP + WebSocket + таймеры
     ├── telegramAuth.js       ← проверка подписи Telegram initData
-    ├── db/
-    │   ├── pool.js            ← подключение к Postgres
-    │   └── schema.sql         ← вся схема БД
-    ├── middleware/
-    │   └── auth.js             ← JWT-сессии
-    ├── ws/
-    │   └── hub.js              ← WebSocket: presence, typing, realtime-сообщения
-    └── routes/
-        ├── auth.js              ← вход через Telegram
-        ├── upload.js            ← загрузка фото/аватарок
-        └── telegramClone.js     ← онбординг, профиль, поиск, чаты, сообщения
+    ├── roles.js              ← роли администрации и права
+    ├── *Payroll.js           ← зарплаты фракций, синдикатов, бизнесов
+    ├── cryptoPrices.js, tradingPrices.js ← живые курсы
+    ├── dbBackup.js           ← бэкап БД в Telegram
+    ├── db/                   ← подключение и схема Postgres
+    ├── middleware/           ← JWT-авторизация, лимит запросов
+    ├── ws/hub.js             ← WebSocket: presence, typing, сообщения
+    └── routes/               ← все API-роуты
 ```

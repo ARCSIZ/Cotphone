@@ -21,7 +21,9 @@
 const { query } = require('../db/pool');
 const jwt = require('jsonwebtoken');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'insecure-dev-secret-change-me';
+// Тот же секрет, что и у HTTP-авторизации (вместе с её проверкой на старте) —
+// раньше здесь был свой тихий фолбэк на общеизвестную строку.
+const { SECRET: JWT_SECRET } = require('../middleware/auth');
 const TYPING_TIMEOUT_MS = 4000;
 
 // userId -> Set<WebSocket>  (пользователь может быть открыт в нескольких вкладках/устройствах)

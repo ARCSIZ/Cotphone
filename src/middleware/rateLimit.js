@@ -1,3 +1,6 @@
+// Простой in-memory rate limiter (fixed window). Хранит счётчики в памяти
+// процесса — этого достаточно для одного инстанса на Fly/Render.
+
 const buckets = new Map();
 
 setInterval(() => {
@@ -7,14 +10,38 @@ setInterval(() => {
   }
 }, 5 * 60 * 1000).unref();
 
+// IP клиента. Раньше бралось ПЕРВОЕ значение X-Forwarded-For — его клиент
+// пишет сам, так что лимит обходился подстановкой случайного заголовка.
+// Теперь:
+//  1. на Fly (есть FLY_APP_NAME) — Fly-Client-IP, его выставляет прокси Fly;
+//  2. за другим прокси (Render или TRUST_X_FORWARDED_FOR=true) — ПОСЛЕДНЕЕ
+//     значение X-Forwarded-For: его дописал прокси хостинга, а не клиент;
+//  3. иначе адрес сокета. Без прокси заголовкам доверять нельзя вообще —
+//     клиент пишет их сам.
+const ON_FLY = !!process.env.FLY_APP_NAME;
+const TRUST_XFF = process.env.TRUST_X_FORWARDED_FOR === 'true' || !!process.env.RENDER_EXTERNAL_URL;
 function clientKey(req) {
+  const flyIp = req.headers['fly-client-ip'];
+  if (ON_FLY && flyIp) return String(flyIp).trim();
   const fwd = req.headers['x-forwarded-for'];
-  const ip = (fwd ? fwd.split(',')[0].trim() : null) || req.socket.remoteAddress || 'unknown';
-  return ip;
+  if (TRUST_XFF && fwd) {
+    const parts = String(fwd).split(',').map((s) => s.trim()).filter(Boolean);
+    if (parts.length) return parts[parts.length - 1];
+  }
+  return req.socket.remoteAddress || 'unknown';
 }
 
-function rateLimit({ windowMs, max, keyPrefix = '' }) {
+/**
+ * @param {object} opts
+ * @param {number} opts.windowMs  длина окна
+ * @param {number} opts.max       максимум запросов за окно
+ * @param {string} [opts.keyPrefix]
+ * @param {string[]} [opts.methods] ограничивать только эти HTTP-методы (по умолчанию все)
+ */
+function rateLimit({ windowMs, max, keyPrefix = '', methods = null }) {
+  const methodSet = methods ? new Set(methods.map((m) => m.toUpperCase())) : null;
   return function (req, res, next) {
+    if (methodSet && !methodSet.has(req.method)) return next();
     const key = keyPrefix + ':' + clientKey(req);
     const now = Date.now();
     let bucket = buckets.get(key);
@@ -32,4 +59,4 @@ function rateLimit({ windowMs, max, keyPrefix = '' }) {
   };
 }
 
-module.exports = { rateLimit };
+module.exports = { rateLimit, clientKey };
