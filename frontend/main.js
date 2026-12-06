@@ -2785,6 +2785,7 @@ App.telegramApp = function() {
     }
 
     activeChatId = chatId;
+    try { window.parent.postMessage({ type: 'tg-active-chat', chatId }, window.location.origin); } catch (e) { /* noop */ }
     activeChatOther = other;
     oldestMsgId = null;
     hasOlderMessages = false;
@@ -4310,6 +4311,7 @@ App.telegramApp = function() {
 
       const closingChatId = activeChatId;
       activeChatId = null;
+      try { window.parent.postMessage({ type: 'tg-active-chat', chatId: null }, window.location.origin); } catch (e) { /* noop */ }
       activeChatOther = null;
       removeTyping(closingChatId);
       removeTyping(-1);

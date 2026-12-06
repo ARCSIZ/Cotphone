@@ -47,12 +47,18 @@ function isOnline(userId) {
   return connections.has(userId) && connections.get(userId).size > 0;
 }
 
+// Системные соединения главного экрана телефона (уведомления). Хранятся отдельно,
+// чтобы открытый телефон не делал игрока «в сети» в Telegram-клоне.
+const phoneConnections = new Map();
+
 function sendTo(userId, payload) {
-  const set = connections.get(userId);
-  if (!set) return;
   const str = JSON.stringify(payload);
-  for (const ws of set) {
-    if (ws.readyState === ws.OPEN) ws.send(str);
+  for (const map of [connections, phoneConnections]) {
+    const set = map.get(userId);
+    if (!set) continue;
+    for (const ws of set) {
+      if (ws.readyState === ws.OPEN) ws.send(str);
+    }
   }
 }
 
@@ -157,6 +163,13 @@ function attachWebSocketServer(server) {
           }
           userId = decoded.uid;
           authenticated = true;
+          if (msg.client === 'phone') {
+            ws.isPhone = true;
+            if (!phoneConnections.has(userId)) phoneConnections.set(userId, new Set());
+            phoneConnections.get(userId).add(ws);
+            ws.send(JSON.stringify({ type: 'auth_ok', userId }));
+            return;
+          }
           addConnection(userId, ws);
           ws.send(JSON.stringify({ type: 'auth_ok', userId }));
           setPresence(userId, true);
@@ -168,6 +181,7 @@ function attachWebSocketServer(server) {
       }
 
       if (!authenticated) return; // игнорируем всё до успешной аутентификации
+      if (ws.isPhone) return;     // телефонное соединение только слушает уведомления
 
       // typing/stop_typing/read все требуют членства в чате — иначе можно было бы
       // разослать "печатает"/подделать read-события в чужой чат, просто зная его id.
@@ -220,6 +234,11 @@ function attachWebSocketServer(server) {
     });
 
     ws.on('close', () => {
+      if (userId && ws.isPhone) {
+        const set = phoneConnections.get(userId);
+        if (set) { set.delete(ws); if (!set.size) phoneConnections.delete(userId); }
+        return;
+      }
       if (userId) {
         removeConnection(userId, ws);
         if (!isOnline(userId)) {
