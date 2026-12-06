@@ -34,18 +34,17 @@ body{
   transform: translateZ(0);
   backface-visibility: hidden;
 }
-.notch{
-  position:absolute; top:12px; left:50%; transform:translateX(-50%);
-  width:100px; height:26px; background:#000; border-radius:16px; z-index:200;
-  transition: opacity 0.2s ease;
-}
+/* ── Строка состояния: часы и индикаторы по бокам от острова, как на iPhone ── */
 .dynamic-status{
-  position:absolute; top:0; left:0; right:0; height:44px;
-  display:flex; align-items:center; justify-content:space-between;
-  padding:0 26px; font-size:14px; font-weight:600; color:#fff;
+  position:absolute; top:0; left:0; right:0; height:54px;
+  display:grid; grid-template-columns:1fr 126px 1fr; align-items:center;
+  padding:2px 10px 0; font-size:17px; font-weight:600; letter-spacing:-0.2px; color:#fff;
   z-index:150; pointer-events:none;
+  transition:opacity .25s ease, transform .35s cubic-bezier(.3,1.2,.5,1);
 }
-.dynamic-status .icons{ display:flex; gap:5px; align-items:center; }
+.dynamic-status > span:first-child{ justify-self:center; padding-left:6px; font-variant-numeric:tabular-nums; }
+.dynamic-status .icons{ grid-column:3; justify-self:center; display:flex; gap:6px; align-items:center; padding-right:4px; }
+.dynamic-status .icons svg{ transform:scale(1.08); }
 
 .lockscreen{
   position:absolute; inset:0; z-index:80;
@@ -59,14 +58,16 @@ body{
   transition: transform 0.45s cubic-bezier(.22,1,.36,1), opacity 0.45s ease;
 }
 .lockscreen::after{
-  content:''; position:absolute; inset:0;
+  content:''; position:absolute; inset:0; z-index:1;
   background:linear-gradient(180deg, rgba(0,0,0,0.15) 0%, rgba(0,0,0,0.05) 30%, rgba(0,0,0,0.35) 100%);
   pointer-events:none;
 }
 .lock-time{
   margin-top:118px;
-  font-size:88px; font-weight:600; letter-spacing:-2px; line-height:1;
-  text-shadow: 0 2px 24px rgba(0,0,0,0.25);
+  font-size:88px; font-weight:var(--clock-weight, 600); letter-spacing:-2px; line-height:1;
+  color:var(--clock-color, #fff);
+  text-shadow: var(--clock-shadow, 0 2px 24px rgba(0,0,0,0.25));
+  transition:color .3s ease, text-shadow .3s ease;
   z-index:2;
 }
 .lock-date{
@@ -110,7 +111,7 @@ body{
   padding-top:70px;
 }
 .homescreen::before{
-  content:''; position:absolute; inset:0;
+  content:''; position:absolute; inset:0; z-index:1;
   background:linear-gradient(180deg, rgba(0,0,0,0.12) 0%, transparent 20%, transparent 75%, rgba(0,0,0,0.25) 100%);
   pointer-events:none;
 }
@@ -306,6 +307,233 @@ body{
 }
 @keyframes precheckPulse{ 0%,100%{ opacity:0.3; transform:scale(0.8); } 50%{ opacity:1; transform:scale(1.1); } }
 
+/* ════════════════════════════════════════════════════════════════
+   Телефон: обои, остров, кнопки, украшения, режим настройки
+   (логика — phone-ui.js, модель настроек — phone-settings.js)
+   ════════════════════════════════════════════════════════════════ */
+.phone-wrap{ position:relative; }
+
+/* ── Обои ── */
+.wp-layer{
+  position:absolute; inset:0; z-index:0;
+  background:#0B0C1F;
+  transition:filter .45s ease, transform .45s ease;
+  will-change:filter;
+}
+.homescreen.wp-blur .wp-layer{ filter:blur(24px) saturate(1.25) brightness(.92); transform:scale(1.14); }
+
+/* ── Динамический остров ── */
+.island{
+  position:absolute; top:11px; left:50%; z-index:200;
+  width:122px; height:35px; border-radius:20px; background:#000;
+  transform:translateX(-50%);
+  overflow:hidden;
+  transition:
+    width .55s cubic-bezier(.32,1.28,.52,1),
+    height .55s cubic-bezier(.32,1.28,.52,1),
+    border-radius .55s cubic-bezier(.32,1.28,.52,1),
+    top .55s cubic-bezier(.32,1.28,.52,1);
+  box-shadow:0 0 0 0 rgba(0,0,0,0);
+}
+.island.is-hidden{ animation:islandOut .42s cubic-bezier(.5,0,.75,.4) forwards; pointer-events:none; }
+.island.is-showing{ animation:islandIn .6s cubic-bezier(.3,1.35,.5,1) both; }
+@keyframes islandOut{
+  0%  { transform:translateX(-50%) scale(1,1); opacity:1; filter:blur(0); }
+  30% { transform:translateX(-50%) scale(1.07,.88); opacity:1; }
+  100%{ transform:translateX(-50%) translateY(-16px) scale(.22,.3); opacity:0; filter:blur(3px); }
+}
+@keyframes islandIn{
+  0%  { transform:translateX(-50%) translateY(-16px) scale(.22,.3); opacity:0; filter:blur(3px); }
+  55% { opacity:1; filter:blur(0); }
+  100%{ transform:translateX(-50%) scale(1,1); opacity:1; }
+}
+.island.is-compact{ width:210px; }
+.island.is-expanded{ top:9px; width:364px; height:76px; border-radius:38px; box-shadow:0 10px 30px rgba(0,0,0,.35); }
+.island-compact, .island-expanded{
+  position:absolute; inset:0; display:flex; align-items:center; color:#fff;
+  opacity:0; transition:opacity .2s ease; pointer-events:none;
+}
+.island-compact{ justify-content:space-between; padding:0 12px; font-size:13px; font-weight:600; }
+.island.is-compact:not(.is-expanded) .island-compact{ opacity:1; transition-delay:.18s; }
+.island-expanded{ gap:12px; padding:0 18px; }
+.island.is-expanded .island-expanded{ opacity:1; transition-delay:.22s; }
+.island-icon{
+  width:44px; height:44px; border-radius:12px; flex-shrink:0;
+  display:flex; align-items:center; justify-content:center;
+  background:var(--accent, #0A84FF); color:var(--accent-contrast, #fff); font-size:22px;
+}
+.island-icon:empty{ display:none; }
+.island-texts{ min-width:0; }
+.island-title{ font-size:15px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.island-sub{ font-size:13px; color:rgba(255,255,255,.65); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.island-sub:empty{ display:none; }
+
+/* ── Боковые кнопки корпуса ── */
+.hw-btn{
+  position:absolute; width:4px; border-radius:2px; z-index:5; cursor:pointer;
+  background:linear-gradient(90deg,#2a2a2d,#58585c 55%,#2f2f32);
+  transition:transform .12s ease, filter .12s ease;
+}
+/* Невидимая зона нажатия заходит на рамку, чтобы попадать пальцем было легко */
+.hw-btn::after{ content:''; position:absolute; top:-6px; bottom:-6px; width:26px; }
+.hw-action, .hw-vol-up, .hw-vol-down{ left:-18px; }
+.hw-action::after, .hw-vol-up::after, .hw-vol-down::after{ left:-6px; }
+.hw-power{ right:-18px; }
+.hw-power::after{ right:-6px; }
+.hw-action{ top:150px; height:32px; }
+.hw-vol-up{ top:210px; height:62px; }
+.hw-vol-down{ top:284px; height:62px; }
+.hw-power{ top:236px; height:98px; }
+.hw-action.pressed, .hw-vol-up.pressed, .hw-vol-down.pressed{ transform:translateX(2px); filter:brightness(1.3); }
+.hw-power.pressed{ transform:translateX(-2px); filter:brightness(1.3); }
+
+/* ── Индикатор громкости ── */
+.volume-hud{
+  position:absolute; left:10px; top:196px; z-index:320;
+  width:30px; height:168px; border-radius:15px; padding:7px 0 8px;
+  display:flex; flex-direction:column; align-items:center; gap:8px;
+  background:var(--glass-bg, rgba(30,30,34,.72));
+  border:1px solid var(--glass-border, rgba(255,255,255,.12));
+  -webkit-backdrop-filter:blur(20px) saturate(1.6); backdrop-filter:blur(20px) saturate(1.6);
+  color:var(--glass-text, #fff);
+  opacity:0; transform:translateX(-26px) scaleX(.4); transform-origin:left center;
+  transition:opacity .22s ease, transform .4s cubic-bezier(.3,1.35,.5,1);
+  pointer-events:none;
+}
+.volume-hud.show{ opacity:1; transform:translateX(0) scaleX(1); }
+.volume-track{ flex:1; width:10px; border-radius:5px; background:var(--glass-fill, rgba(255,255,255,.12)); position:relative; overflow:hidden; }
+.volume-fill{ position:absolute; left:0; right:0; bottom:0; background:var(--glass-text, #fff); border-radius:5px; transition:height .18s ease; }
+.volume-hud.bump{ animation:volBump .25s ease; }
+@keyframes volBump{ 50%{ transform:translateX(0) scale(1.05,1.03); } }
+
+/* ── Экран выключен ── */
+.screen-off{
+  position:absolute; inset:0; z-index:900; background:#000; border-radius:54px;
+  opacity:0; pointer-events:none; transition:opacity .28s ease;
+}
+.screen-off.on{ opacity:1; pointer-events:auto; }
+
+/* ── Размер иконок ── */
+.app-icon, .app-icon svg, .app-label{ transition:width .35s cubic-bezier(.3,1.2,.5,1), height .35s cubic-bezier(.3,1.2,.5,1), border-radius .35s ease, transform .35s ease, opacity .25s ease, margin .35s ease; }
+.homescreen.icons-large .app-slot{ width:74px; margin-left:-7px; margin-top:-2px; }
+.homescreen.icons-large .app-icon{ width:74px; height:74px; border-radius:19px; }
+.homescreen.icons-large .app-icon svg{ transform:scale(1.22); }
+.homescreen.icons-large .app-label{ opacity:0; }
+
+/* ── Иконка «Настройки» ── */
+.app-icon.settings-icon{ background:linear-gradient(160deg,#c7c7cc 0%,#8e8e93 100%); }
+
+/* ── Новогоднее оформление ── */
+.decor-garland{ display:none; position:absolute; left:0; right:0; top:42px; height:32px; z-index:3; pointer-events:none; }
+.phone.decor-garland-on .decor-garland{ display:block; }
+/* Сдвигаем иконки чуть ниже, чтобы гирлянда их не перекрывала */
+.phone.decor-garland-on .app-grid{ transform:translateY(14px); transition:transform .35s ease; }
+.decor-garland svg{ width:100%; height:100%; overflow:visible; }
+.decor-garland .bulb{ animation:bulbTwinkle 1.6s ease-in-out infinite; }
+@keyframes bulbTwinkle{ 0%,100%{ opacity:1; } 50%{ opacity:.35; } }
+.phone.decor-snowcaps .app-slot::before{
+  content:''; position:absolute; z-index:3; pointer-events:none;
+  left:-4px; top:-7px; width:68px; height:22px;
+  background:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 68 22'%3E%3Cpath d='M4 12C2 7 6 3 12 4c3-3 9-4 13-1 4-3 11-3 15 0 5-2 12-2 16 1 6-1 10 3 9 8-1 3-4 3-5 1-1 4-6 5-7 1-2 5-7 6-9 2-2 4-7 4-8 0-2 3-6 4-8 1-2 5-8 6-9 1-2 3-6 3-7 0-2 2-5 2-5-2-1 3-5 3-6 0Z' fill='%23fff'/%3E%3Cpath d='M8 9c6-2 14-3 22-2' stroke='%23dfe9f5' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.25));
+  transition:left .35s ease, top .35s ease, width .35s ease;
+}
+.phone.decor-snowcaps .homescreen.icons-large .app-slot::before{ left:-4px; top:-8px; width:82px; }
+
+/* ── Режим настройки главного экрана ── */
+.homescreen.editing .dynamic-status{ opacity:0; transform:scale(.9); }
+.homescreen.editing .app-icon{ animation:iconJiggle .32s ease-in-out infinite alternate; }
+.homescreen.editing .app-slot:nth-child(2n) .app-icon{ animation-delay:-.16s; animation-duration:.29s; }
+.homescreen.editing .app-slot:nth-child(3n) .app-icon{ animation-delay:-.08s; animation-duration:.35s; }
+@keyframes iconJiggle{ from{ transform:rotate(-1.6deg); } to{ transform:rotate(1.6deg); } }
+
+.cz-layer{ position:absolute; inset:0; z-index:170; pointer-events:none; }
+.cz-capsule{
+  position:absolute; top:13px; height:34px; border-radius:17px;
+  display:flex; align-items:center; justify-content:center;
+  background:var(--glass-bg, rgba(30,30,34,.72));
+  border:1px solid var(--glass-border, rgba(255,255,255,.12));
+  -webkit-backdrop-filter:blur(24px) saturate(1.7); backdrop-filter:blur(24px) saturate(1.7);
+  color:var(--glass-text, #fff);
+  box-shadow:0 6px 20px rgba(0,0,0,.25);
+  opacity:0; transform:scale(.6); pointer-events:none;
+  transition:opacity .25s ease, transform .45s cubic-bezier(.3,1.4,.5,1);
+}
+.cz-layer.active .cz-capsule{ opacity:1; transform:scale(1); pointer-events:auto; }
+.cz-capsule:active{ filter:brightness(1.15); }
+.cz-brush{ left:40px; width:66px; overflow:hidden; transform-origin:24px 17px;
+  transition:opacity .25s ease, transform .45s cubic-bezier(.3,1.4,.5,1),
+    left .55s cubic-bezier(.3,1.18,.45,1), top .55s cubic-bezier(.3,1.18,.45,1),
+    width .55s cubic-bezier(.3,1.18,.45,1), height .55s cubic-bezier(.3,1.18,.45,1),
+    border-radius .55s cubic-bezier(.3,1.18,.45,1), background .3s ease;
+}
+.cz-done{ right:40px; width:66px; background:var(--accent, #0A84FF); color:var(--accent-contrast, #fff); border-color:transparent; }
+.cz-brush-ico{ transition:opacity .2s ease, transform .3s ease; }
+.cz-brush.open{ left:10px; top:56px; width:370px; border-radius:30px; background:var(--glass-bg-strong, rgba(28,28,32,.94)); cursor:default; }
+.cz-brush.open:active{ filter:none; }
+.cz-brush.open .cz-brush-ico{ opacity:0; transform:scale(.4) rotate(-30deg); }
+.cz-panel{
+  position:absolute; left:0; top:0; width:370px;
+  opacity:0; pointer-events:none; transition:opacity .2s ease;
+  color:var(--glass-text, #fff);
+}
+.cz-brush.open .cz-panel{ opacity:1; pointer-events:auto; transition:opacity .25s ease .2s; }
+
+.cz-head{ display:flex; align-items:center; gap:8px; padding:16px 18px 6px; }
+.cz-title{ font-size:17px; font-weight:700; flex:1; }
+.cz-back{ width:30px; height:30px; border-radius:15px; display:flex; align-items:center; justify-content:center; background:var(--glass-fill); cursor:pointer; }
+.cz-close{ width:30px; height:30px; border-radius:15px; display:flex; align-items:center; justify-content:center; background:var(--glass-fill); cursor:pointer; color:var(--glass-sub); }
+.cz-menu{ padding:6px 12px 14px; display:flex; flex-direction:column; gap:8px; }
+.cz-item{
+  display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:18px;
+  background:var(--glass-fill); cursor:pointer; transition:transform .12s ease;
+}
+.cz-item:active{ transform:scale(.98); }
+.cz-item-ico{ width:34px; height:34px; border-radius:10px; display:flex; align-items:center; justify-content:center; background:var(--accent); color:var(--accent-contrast); flex-shrink:0; }
+.cz-item-txt{ flex:1; }
+.cz-item-title{ font-size:15px; font-weight:600; }
+.cz-item-sub{ font-size:12.5px; color:var(--glass-sub); margin-top:1px; }
+.cz-chev{ color:var(--glass-sub); }
+
+.cz-sizes{ display:flex; gap:12px; padding:8px 18px 18px; }
+.cz-size{
+  flex:1; border-radius:20px; padding:14px 10px 12px; cursor:pointer;
+  background:var(--glass-fill); border:2px solid transparent; text-align:center;
+  transition:border-color .2s ease, transform .12s ease;
+}
+.cz-size:active{ transform:scale(.97); }
+.cz-size.sel{ border-color:var(--accent); }
+.cz-size-demo{ display:grid; grid-template-columns:repeat(3, auto); justify-content:center; gap:7px; height:78px; align-content:center; }
+.cz-size-demo i{ display:block; border-radius:6px; background:linear-gradient(155deg,var(--accent),rgba(var(--accent-rgb),.45)); }
+.cz-size-demo.small i{ width:20px; height:20px; }
+.cz-size-demo.large{ grid-template-columns:repeat(2, auto); }
+.cz-size-demo.large i{ width:30px; height:30px; border-radius:9px; }
+.cz-size-label{ font-size:13.5px; font-weight:600; margin-top:8px; }
+
+.cz-tabs{ display:flex; gap:4px; margin:4px 18px 12px; padding:3px; border-radius:12px; background:var(--glass-fill); }
+.cz-tab{ flex:1; text-align:center; font-size:13px; font-weight:600; padding:7px 0; border-radius:9px; cursor:pointer; color:var(--glass-sub); transition:background .2s ease, color .2s ease; }
+.cz-tab.sel{ background:var(--glass-bg-strong); color:var(--glass-text); box-shadow:0 1px 4px rgba(0,0,0,.15); }
+.cz-strip{ display:flex; gap:10px; overflow-x:auto; padding:2px 18px 6px; scrollbar-width:none; }
+.cz-strip::-webkit-scrollbar{ display:none; }
+.cz-pair{ flex-shrink:0; cursor:pointer; text-align:center; }
+.cz-pair-imgs{ display:flex; gap:3px; padding:3px; border-radius:14px; border:2px solid transparent; transition:border-color .2s ease; }
+.cz-pair.sel .cz-pair-imgs{ border-color:var(--accent); }
+.cz-pair-imgs span{ width:40px; height:82px; border-radius:9px; display:block; }
+.cz-pair-name{ font-size:11.5px; margin-top:4px; color:var(--glass-sub); white-space:nowrap; }
+.cz-pair.sel .cz-pair-name{ color:var(--glass-text); font-weight:600; }
+.cz-swatches{ display:grid; grid-template-columns:repeat(6, 1fr); gap:10px; padding:4px 18px 6px; }
+.cz-sw{ aspect-ratio:1; border-radius:50%; cursor:pointer; border:2px solid var(--glass-border); position:relative; transition:transform .12s ease; }
+.cz-sw:active{ transform:scale(.92); }
+.cz-sw.sel::after{ content:''; position:absolute; inset:-5px; border-radius:50%; border:2px solid var(--accent); }
+.cz-sw.grad{ border-radius:14px; aspect-ratio:.6; }
+.cz-sw.grad.sel::after{ border-radius:17px; }
+.cz-toggle-row{ display:flex; align-items:center; justify-content:space-between; margin:12px 18px 18px; padding:12px 14px; border-radius:16px; background:var(--glass-fill); font-size:14.5px; font-weight:600; }
+.cz-toggle-row small{ display:block; font-size:12px; font-weight:500; color:var(--glass-sub); margin-top:2px; }
+.ios-switch{ width:51px; height:31px; border-radius:16px; background:rgba(120,120,128,.36); position:relative; cursor:pointer; flex-shrink:0; transition:background .25s ease; }
+.ios-switch::after{ content:''; position:absolute; top:2px; left:2px; width:27px; height:27px; border-radius:50%; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.25); transition:transform .3s cubic-bezier(.3,1.3,.5,1); }
+.ios-switch.on{ background:#34C759; }
+.ios-switch.on::after{ transform:translateX(20px); }
+
 </style>
 </head>
 <body data-page="index">
@@ -314,11 +542,25 @@ body{
 
 
 <div class="phone-wrap" id="phoneWrap">
+  <!-- Боковые кнопки корпуса -->
+  <div class="hw-btn hw-action" id="hwAction" title="Кнопка действия"></div>
+  <div class="hw-btn hw-vol-up" id="hwVolUp" title="Громкость +"></div>
+  <div class="hw-btn hw-vol-down" id="hwVolDown" title="Громкость −"></div>
+  <div class="hw-btn hw-power" id="hwPower" title="Питание"></div>
   <div class="phone" id="phone">
-    <div class="notch"></div>
+    <!-- Динамический остров. API для приложений: window.Island (см. phone-ui.js) -->
+    <div class="island" id="dynamicIsland">
+      <div class="island-compact"><span class="island-slot-left"></span><span class="island-slot-right"></span></div>
+      <div class="island-expanded">
+        <div class="island-icon"></div>
+        <div class="island-texts"><div class="island-title"></div><div class="island-sub"></div></div>
+      </div>
+    </div>
 
     
-    <div class="homescreen" id="homescreen" style="background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3ODAiIGhlaWdodD0iMTY4OCIgdmlld0JveD0iMCAwIDc4MCAxNjg4Ij4KICA8ZGVmcz4KICAgIDxyYWRpYWxHcmFkaWVudCBpZD0iZzEiIGN4PSIzMCUiIGN5PSIxNSUiIHI9Ijc1JSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiM4QTVDRjYiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSI0NSUiIHN0b3AtY29sb3I9IiM1QjZFRjUiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMUIxRjNCIi8+CiAgICA8L3JhZGlhbEdyYWRpZW50PgogICAgPHJhZGlhbEdyYWRpZW50IGlkPSJnMiIgY3g9Ijc1JSIgY3k9IjgwJSIgcj0iNzAlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI0ZGN0E2QiIgc3RvcC1vcGFjaXR5PSIwLjg1Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iNTUlIiBzdG9wLWNvbG9yPSIjRkY5RTRBIiBzdG9wLW9wYWNpdHk9IjAuMzUiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjRkY5RTRBIiBzdG9wLW9wYWNpdHk9IjAiLz4KICAgIDwvcmFkaWFsR3JhZGllbnQ+CiAgICA8cmFkaWFsR3JhZGllbnQgaWQ9ImczIiBjeD0iMjAlIiBjeT0iODUlIiByPSI1NSUiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjMkZENUM4IiBzdG9wLW9wYWNpdHk9IjAuNiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMyRkQ1QzgiIHN0b3Atb3BhY2l0eT0iMCIvPgogICAgPC9yYWRpYWxHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iYmFzZSIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjMEIwQzFGIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzA1MDYwRiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxmaWx0ZXIgaWQ9ImJsdXIxIj48ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSI2MCIvPjwvZmlsdGVyPgogICAgPGZpbHRlciBpZD0iYmx1cjIiPjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjkwIi8+PC9maWx0ZXI+CiAgICA8ZmlsdGVyIGlkPSJncmFpbiI+CiAgICAgIDxmZVR1cmJ1bGVuY2UgdHlwZT0iZnJhY3RhbE5vaXNlIiBiYXNlRnJlcXVlbmN5PSIwLjkiIG51bU9jdGF2ZXM9IjIiIHJlc3VsdD0ibm9pc2UiLz4KICAgICAgPGZlQ29sb3JNYXRyaXggaW49Im5vaXNlIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAxICAwIDAgMCAwIDEgIDAgMCAwIDAgMSAgMCAwIDAgMC4wMiAwIi8+CiAgICA8L2ZpbHRlcj4KICA8L2RlZnM+CiAgPHJlY3Qgd2lkdGg9Ijc4MCIgaGVpZ2h0PSIxNjg4IiBmaWxsPSJ1cmwoI2Jhc2UpIi8+CiAgPHJlY3Qgd2lkdGg9Ijc4MCIgaGVpZ2h0PSIxNjg4IiBmaWxsPSJ1cmwoI2cxKSIvPgogIDxlbGxpcHNlIGN4PSI2MDAiIGN5PSIxMzAwIiByeD0iNDIwIiByeT0iNDgwIiBmaWxsPSJ1cmwoI2cyKSIgZmlsdGVyPSJ1cmwoI2JsdXIxKSIvPgogIDxlbGxpcHNlIGN4PSIxNDAiIGN5PSIxNDUwIiByeD0iMzgwIiByeT0iMzYwIiBmaWxsPSJ1cmwoI2czKSIgZmlsdGVyPSJ1cmwoI2JsdXIyKSIvPgogIDxlbGxpcHNlIGN4PSIzODAiIGN5PSI1MDAiIHJ4PSI1MDAiIHJ5PSIzNjAiIGZpbGw9IiNBNzhCRkEiIG9wYWNpdHk9IjAuMjUiIGZpbHRlcj0idXJsKCNibHVyMikiLz4KICA8cmVjdCB3aWR0aD0iNzgwIiBoZWlnaHQ9IjE2ODgiIGZpbHRlcj0idXJsKCNncmFpbikiIG9wYWNpdHk9IjAuNSIvPgo8L3N2Zz4K');">
+    <div class="homescreen" id="homescreen">
+      <div class="wp-layer" id="homeWallpaper"></div>
+      <div class="decor-garland" aria-hidden="true"></div>
       <div class="dynamic-status">
         <span id="clockHome">9:41</span>
         <span class="icons">
@@ -425,6 +667,19 @@ body{
           </div>
           <div class="app-label">Business</div>
         </div>
+        <div class="app-slot" id="settingsSlot" style="transform:translate(106px, 208px);">
+          <div class="app-icon settings-icon" onclick="openApp('settings')">
+            <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+              <g transform="translate(20 20)">
+                <g fill="#3a3a3e">
+                  <rect x="-2.6" y="-15" width="5.2" height="7" rx="1.4"/><rect x="-2.6" y="-15" width="5.2" height="7" rx="1.4" transform="rotate(45)"/><rect x="-2.6" y="-15" width="5.2" height="7" rx="1.4" transform="rotate(90)"/><rect x="-2.6" y="-15" width="5.2" height="7" rx="1.4" transform="rotate(135)"/><rect x="-2.6" y="-15" width="5.2" height="7" rx="1.4" transform="rotate(180)"/><rect x="-2.6" y="-15" width="5.2" height="7" rx="1.4" transform="rotate(225)"/><rect x="-2.6" y="-15" width="5.2" height="7" rx="1.4" transform="rotate(270)"/><rect x="-2.6" y="-15" width="5.2" height="7" rx="1.4" transform="rotate(315)"/>
+                </g>
+                <circle r="11.5" fill="#3a3a3e"/><circle r="8.6" fill="#d9d9de"/><circle r="5.2" fill="#3a3a3e"/><circle r="3" fill="#8e8e93"/>
+              </g>
+            </svg>
+          </div>
+          <div class="app-label">Настройки</div>
+        </div>
       </div>
 
       <div class="home-indicator-static"></div>
@@ -491,7 +746,9 @@ body{
     </div>
 
     
-    <div class="lockscreen" id="lockscreen" style="background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3ODAiIGhlaWdodD0iMTY4OCIgdmlld0JveD0iMCAwIDc4MCAxNjg4Ij4KICA8ZGVmcz4KICAgIDxyYWRpYWxHcmFkaWVudCBpZD0iZzEiIGN4PSIzMCUiIGN5PSIxNSUiIHI9Ijc1JSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiM4QTVDRjYiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSI0NSUiIHN0b3AtY29sb3I9IiM1QjZFRjUiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMUIxRjNCIi8+CiAgICA8L3JhZGlhbEdyYWRpZW50PgogICAgPHJhZGlhbEdyYWRpZW50IGlkPSJnMiIgY3g9Ijc1JSIgY3k9IjgwJSIgcj0iNzAlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI0ZGN0E2QiIgc3RvcC1vcGFjaXR5PSIwLjg1Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iNTUlIiBzdG9wLWNvbG9yPSIjRkY5RTRBIiBzdG9wLW9wYWNpdHk9IjAuMzUiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjRkY5RTRBIiBzdG9wLW9wYWNpdHk9IjAiLz4KICAgIDwvcmFkaWFsR3JhZGllbnQ+CiAgICA8cmFkaWFsR3JhZGllbnQgaWQ9ImczIiBjeD0iMjAlIiBjeT0iODUlIiByPSI1NSUiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjMkZENUM4IiBzdG9wLW9wYWNpdHk9IjAuNiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMyRkQ1QzgiIHN0b3Atb3BhY2l0eT0iMCIvPgogICAgPC9yYWRpYWxHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iYmFzZSIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjMEIwQzFGIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzA1MDYwRiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxmaWx0ZXIgaWQ9ImJsdXIxIj48ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSI2MCIvPjwvZmlsdGVyPgogICAgPGZpbHRlciBpZD0iYmx1cjIiPjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjkwIi8+PC9maWx0ZXI+CiAgICA8ZmlsdGVyIGlkPSJncmFpbiI+CiAgICAgIDxmZVR1cmJ1bGVuY2UgdHlwZT0iZnJhY3RhbE5vaXNlIiBiYXNlRnJlcXVlbmN5PSIwLjkiIG51bU9jdGF2ZXM9IjIiIHJlc3VsdD0ibm9pc2UiLz4KICAgICAgPGZlQ29sb3JNYXRyaXggaW49Im5vaXNlIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAxICAwIDAgMCAwIDEgIDAgMCAwIDAgMSAgMCAwIDAgMC4wMiAwIi8+CiAgICA8L2ZpbHRlcj4KICA8L2RlZnM+CiAgPHJlY3Qgd2lkdGg9Ijc4MCIgaGVpZ2h0PSIxNjg4IiBmaWxsPSJ1cmwoI2Jhc2UpIi8+CiAgPHJlY3Qgd2lkdGg9Ijc4MCIgaGVpZ2h0PSIxNjg4IiBmaWxsPSJ1cmwoI2cxKSIvPgogIDxlbGxpcHNlIGN4PSI2MDAiIGN5PSIxMzAwIiByeD0iNDIwIiByeT0iNDgwIiBmaWxsPSJ1cmwoI2cyKSIgZmlsdGVyPSJ1cmwoI2JsdXIxKSIvPgogIDxlbGxpcHNlIGN4PSIxNDAiIGN5PSIxNDUwIiByeD0iMzgwIiByeT0iMzYwIiBmaWxsPSJ1cmwoI2czKSIgZmlsdGVyPSJ1cmwoI2JsdXIyKSIvPgogIDxlbGxpcHNlIGN4PSIzODAiIGN5PSI1MDAiIHJ4PSI1MDAiIHJ5PSIzNjAiIGZpbGw9IiNBNzhCRkEiIG9wYWNpdHk9IjAuMjUiIGZpbHRlcj0idXJsKCNibHVyMikiLz4KICA8cmVjdCB3aWR0aD0iNzgwIiBoZWlnaHQ9IjE2ODgiIGZpbHRlcj0idXJsKCNncmFpbikiIG9wYWNpdHk9IjAuNSIvPgo8L3N2Zz4K');">
+    <div class="lockscreen" id="lockscreen">
+      <div class="wp-layer" id="lockWallpaper"></div>
+      <div class="decor-garland" aria-hidden="true"></div>
       <div class="dynamic-status">
         <span id="clockStatus">9:41</span>
         <span class="icons">
@@ -530,6 +787,31 @@ body{
     </div>
 
     
+    <div class="app-container" id="settingsContainer">
+      <iframe data-src="settings-app.html" id="settingsFrame"></iframe>
+      <div class="app-close-hint" id="settingsCloseHint"></div>
+    </div>
+
+    <!-- Индикатор громкости (кнопки +/-) -->
+    <div class="volume-hud" id="volumeHud">
+      <div class="volume-track"><div class="volume-fill" id="volumeFill"></div></div>
+      <svg class="volume-ico" id="volumeIco" width="16" height="16" viewBox="0 0 24 24" fill="none"></svg>
+    </div>
+
+    <!-- Режим настройки главного экрана (долгое нажатие по пустому месту) -->
+    <div class="cz-layer" id="czLayer">
+      <div class="cz-capsule cz-brush" id="czBrush">
+        <svg class="cz-brush-ico" width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 14.8 9.2 12l9.2-9.4Z" fill="currentColor"/><path d="M8.1 13.2l2.7 2.7c-.3 2.6-2.3 4.6-5.3 4.6-1.4 0-2.5-.3-3.5-.9 1.3-.8 1.6-1.8 1.8-3.1.3-2 2-3.4 4.3-3.3Z" fill="currentColor"/></svg>
+        <div class="cz-panel" id="czPanel"></div>
+      </div>
+      <div class="cz-capsule cz-done" id="czDone">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+    </div>
+
+    <!-- Экран выключен (кнопка питания) -->
+    <div class="screen-off" id="screenOff"></div>
+
     <div class="banned-overlay-root hidden" id="phoneBannedOverlay">
       <div class="banned-icon">
         <svg width="34" height="34" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#FF4B4B" stroke-width="1.8"/><path d="M6.5 6.5l11 11" stroke="#FF4B4B" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -553,6 +835,8 @@ body{
   </div>
 </div>
 
+<script src="phone-settings.js"></script>
 <script src="main.js"></script>
+<script src="phone-ui.js"></script>
 </body>
 </html>

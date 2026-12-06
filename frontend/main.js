@@ -92,7 +92,7 @@ App.index = function() {
         const COL_STEP = 84;
         const ROW_STEP = 104;
         const COL0 = 22;
-        const gridOrder = ['walletSlot','telegramSlot','govSlot','adminSlot','mapSlot','instagramSlot','forbesSlot','vpnSlot','darknetSlot','businessSlot'];
+        const gridOrder = ['walletSlot','telegramSlot','govSlot','adminSlot','mapSlot','instagramSlot','forbesSlot','vpnSlot','darknetSlot','businessSlot','settingsSlot'];
         gridOrder.forEach((id, i) => {
           const slot = document.getElementById(id);
           if(!slot) return;
@@ -284,8 +284,10 @@ App.index = function() {
 
   function fitDevice(){
     const wrap = document.getElementById('phoneWrap');
-    const availW = window.innerWidth - 24;
-    const availH = window.innerHeight - 24;
+    // Запас под рамку корпуса (14px) и боковые кнопки (ещё ~4px) с каждой стороны,
+    // иначе на телефоне кнопки громкости/питания уходили бы за край экрана.
+    const availW = window.innerWidth - 44;
+    const availH = window.innerHeight - 36;
     const scale = Math.min(availW / 390, availH / 844, 1);
     wrap.style.transform = 'scale(' + scale + ')';
   }
@@ -346,7 +348,9 @@ App.index = function() {
     lockscreen.style.opacity = '0';
 
     preloadAllApps();
+    window.dispatchEvent(new CustomEvent('phone-lock-change', { detail: { locked: false } }));
     setTimeout(()=>{
+      if(!unlocked) return; // успели снова заблокировать за время анимации
       lockscreen.style.display = 'none';
       if(freshSetup){
         startOnboardingTour();
@@ -367,6 +371,29 @@ App.index = function() {
     });
   }
   lockscreen.addEventListener('click', () => { if(!dragging) unlockPhone(); });
+
+  // Повторная блокировка (кнопка питания, см. phone-ui.js). Открытые
+  // приложения остаются открытыми под экраном блокировки — как на iPhone.
+  function lockPhone(){
+    if(!unlocked) return;
+    unlocked = false;
+    dragging = false;
+    currentY = 0;
+    lockscreen.style.transition = 'none';
+    lockscreen.style.display = '';
+    lockscreen.style.transform = 'translateY(0) translateZ(0)';
+    lockscreen.style.opacity = '1';
+    void lockscreen.offsetHeight;
+    lockscreen.style.transition = 'transform 0.45s cubic-bezier(.22,1,.36,1), opacity 0.45s ease';
+    updateClock();
+    updateDate();
+    window.dispatchEvent(new CustomEvent('phone-lock-change', { detail: { locked: true } }));
+  }
+  window.PhoneLock = {
+    lock: lockPhone,
+    unlock: unlockPhone,
+    isLocked: () => !unlocked,
+  };
 
   (function(){
     const slots = document.querySelectorAll('.app-slot');
@@ -491,7 +518,7 @@ App.index = function() {
 
   const PRELOAD_STAGGER_MS = 250;
   function preloadAllApps(){
-    const frameIds = ['vpnFrame', 'walletFrame', 'telegramFrame', 'govFrame', 'mapFrame', 'adminFrame', 'instagramFrame', 'forbesFrame', 'darknetFrame', 'businessFrame'];
+    const frameIds = ['vpnFrame', 'walletFrame', 'telegramFrame', 'govFrame', 'mapFrame', 'adminFrame', 'instagramFrame', 'forbesFrame', 'darknetFrame', 'businessFrame', 'settingsFrame'];
     frameIds.forEach((id, i) => {
       setTimeout(() => {
         ensureFrameLoaded(document.getElementById(id));
@@ -562,6 +589,11 @@ App.index = function() {
       notifyAppOpened(frameEl);
       document.getElementById('businessContainer').classList.add('open');
       setTimeout(updateClock, 60);
+    } else if(which === 'settings'){
+      const frameEl = document.getElementById('settingsFrame');
+      ensureFrameLoaded(frameEl);
+      notifyAppOpened(frameEl);
+      document.getElementById('settingsContainer').classList.add('open');
     } else {
       const frameEl = document.getElementById('walletFrame');
       ensureFrameLoaded(frameEl);
@@ -635,6 +667,23 @@ App.index = function() {
     document.getElementById('businessContainer').classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
+  function closeSettings(){
+    if(appTransitioning) return;
+    appTransitioning = true;
+    document.getElementById('settingsContainer').classList.remove('open');
+    setTimeout(() => { appTransitioning = false; }, 500);
+  }
+  const settingsCloseHint = document.getElementById('settingsCloseHint');
+  settingsCloseHint.addEventListener('click', closeSettings);
+  let settingsCloseStartY = 0, settingsCloseDragging = false;
+  settingsCloseHint.addEventListener('touchstart', e => { settingsCloseDragging = true; settingsCloseStartY = e.touches[0].clientY; }, {passive:true});
+  settingsCloseHint.addEventListener('touchmove', e => {
+    if(!settingsCloseDragging) return;
+    if(settingsCloseStartY - e.touches[0].clientY > 60){ closeSettings(); settingsCloseDragging = false; }
+  }, {passive:true});
+  settingsCloseHint.addEventListener('touchend', () => settingsCloseDragging = false);
+  settingsCloseHint.addEventListener('touchcancel', () => settingsCloseDragging = false);
+
   closeHint.addEventListener('click', closeApp);
   telegramCloseHint.addEventListener('click', closeTelegram);
   govCloseHint.addEventListener('click', closeGov);
