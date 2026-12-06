@@ -191,6 +191,24 @@ ws.send(JSON.stringify({ type: 'read', chatId }));
 
 Presence (`online: true/false`) обновляется автоматически при подключении/отключении сокета
 
+## Телефон: настройки, остров, кнопки (фронтенд)
+
+- `frontend/phone-settings.js` — модель настроек (обои, темы, оформление, громкость), хранится в `localStorage` устройства.
+- `frontend/phone-ui.js` — главный экран: остров, боковые кнопки, режим настройки по долгому нажатию на пустое место.
+- `frontend/settings-app.html` + `settings-app.js` — приложение «Настройки».
+
+**Динамический остров для будущих обновлений.** Любое приложение (iframe) может показать уведомление:
+
+```js
+window.parent.postMessage({ type: 'island-notify', title: 'Новый перевод', text: '+$500 от John', icon: '💸' }, location.origin);
+// «живая активность» в свёрнутом острове:
+window.parent.postMessage({ type: 'island-activity', activity: { left: '⏱', right: '02:15' } }, location.origin);
+window.parent.postMessage({ type: 'island-activity', activity: null }, location.origin); // убрать
+```
+
+На главном экране то же доступно напрямую: `Island.notify({...})`, `Island.setActivity({...})`.
+Громкость (0–1) приходит в приложения сообщением `{ type: 'phone-volume', volume }`.
+
 ## Локальный запуск
 
 ```bash

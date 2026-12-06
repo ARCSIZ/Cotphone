@@ -48,10 +48,9 @@ body{
   padding: 0 26px; font-size:14px; font-weight:600;
   z-index:25; position:relative; background:#17181B;
 }
-.notch{
-  position:absolute; top:10px; left:50%; transform:translateX(-50%);
-  width:100px; height:26px; background:#000; border-radius:16px; z-index:30;
-}
+/* Остров рисует сам телефон (index.html) и прячет его при открытии приложения —
+   своя «чёлка» внутри Wallet больше не нужна. */
+.notch{ display:none; }
 
 .topbar{
   height:42px; min-height:42px;
