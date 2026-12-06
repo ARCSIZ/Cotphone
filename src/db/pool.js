@@ -13,8 +13,18 @@ types.setTypeParser(20, (val) => (val === null ? null : parseInt(val, 10)));
 
 // Supabase: шифрование включается через sslmode=require в DATABASE_URL.
 // Для проверки сертификата можно отдельно передать DATABASE_CA.
+// Если DATABASE_CA не задан, а база на Supabase — берём встроенный в репозиторий
+// корневой сертификат Supabase (src/db/ca.pem, он публичный и общий для всех
+// проектов Supabase). Так достаточно задать один секрет DATABASE_URL.
 function loadCa() {
   if (process.env.DATABASE_CA) return process.env.DATABASE_CA.replace(/\\n/g, '\n');
+  if (/supabase\.(com|co)/.test(process.env.DATABASE_URL || '')) {
+    try {
+      return fs.readFileSync(path.join(__dirname, 'ca.pem'), 'utf8');
+    } catch (e) {
+      console.warn('[db] bundled ca.pem not found:', e.message);
+    }
+  }
   return null;
 }
 
