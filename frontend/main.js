@@ -81,26 +81,17 @@ App.index = function() {
       });
       if(!res.ok) return;
       const data = await res.json();
-      // Иконка админки — для любой роли администрации, а не только по is_admin:
-      // раньше при рассинхроне is_admin/role (например, роль выдана, а флаг нет)
-      // админ не видел иконку, хотя сама панель его пускала.
+      // Токен входа нужен системе телефона (уведомления, Cotphone ID в «Настройках»)
+      if(data && data.token){
+        window.PhoneAuth = { token: data.token, user: data.user || null };
+        window.dispatchEvent(new CustomEvent('phone-auth', { detail: window.PhoneAuth }));
+      }
+      // Иконка админки — для любой роли администрации, а не только по is_admin.
       const u0 = data && data.user;
       if(u0 && (u0.is_admin || ['tech_admin','owner','admin'].includes(u0.role))){
         adminSlot.style.display = '';
-
-        const GRID_COLS = 3;
-        const COL_STEP = 84;
-        const ROW_STEP = 104;
-        const COL0 = 22;
-        const gridOrder = ['walletSlot','telegramSlot','govSlot','adminSlot','mapSlot','instagramSlot','forbesSlot','vpnSlot','darknetSlot','businessSlot','settingsSlot'];
-        gridOrder.forEach((id, i) => {
-          const slot = document.getElementById(id);
-          if(!slot) return;
-          const col = i % GRID_COLS;
-          const row = Math.floor(i / GRID_COLS);
-          slot.style.transform = `translate(${COL0 + col * COL_STEP}px, ${row * ROW_STEP}px)`;
-        });
-
+        // Раскладку по сетке пересчитывает phone-grid.js (следит за display слотов)
+        if(window.PhoneGrid) window.PhoneGrid.relayout();
         if(typeof onTourGridChanged === 'function') onTourGridChanged();
       }
 
@@ -395,106 +386,8 @@ App.index = function() {
     isLocked: () => !unlocked,
   };
 
-  (function(){
-    const slots = document.querySelectorAll('.app-slot');
-    const ICON_W = 60;
-    const PAD = 14;
-    const TOP_BOUND = 0;
-    const BOTTOM_BOUND = 844 - 70 - 34 - 14 - 20;
-
-    function getScale(){
-      const wrap = document.getElementById('phoneWrap');
-      const m = wrap.style.transform.match(/scale\(([\d.]+)\)/);
-      return m ? parseFloat(m[1]) : 1;
-    }
-
-    slots.forEach(slot => {
-      let ox = 0, oy = 0;
-      let startX = 0, startY = 0;
-      let dragging = false, moved = false;
-      let rafPending = false, pendingX = 0, pendingY = 0;
-
-      function getTransform(){
-        const t = slot.style.transform || 'translate(0px,0px)';
-        const m = t.match(/translate\(([-.\d]+)px,\s*([-.\d]+)px\)/);
-        return m ? {x:parseFloat(m[1]), y:parseFloat(m[2])} : {x:0, y:0};
-      }
-      function setTransform(x, y){
-        x = Math.max(PAD - 22, Math.min(390 - PAD - ICON_W - 22, x));
-        y = Math.max(TOP_BOUND, Math.min(BOTTOM_BOUND, y));
-        slot.style.transform = 'translate(' + x + 'px, ' + y + 'px)';
-      }
-
-      function start(clientX, clientY){
-        const pos = getTransform();
-        ox = pos.x; oy = pos.y;
-        startX = clientX; startY = clientY;
-        dragging = true; moved = false;
-        slot.classList.add('dragging');
-      }
-      function move(clientX, clientY){
-        if(!dragging) return;
-        const scale = getScale();
-        const dx = (clientX - startX) / scale;
-        const dy = (clientY - startY) / scale;
-        if(Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
-        setTransform(ox + dx, oy + dy);
-      }
-
-      const HIT_W = ICON_W;
-      const HIT_H = 74;
-      function rectsOverlap(ax, ay, bx, by){
-        return Math.abs(ax - bx) < HIT_W && Math.abs(ay - by) < HIT_H;
-      }
-      function collidesWithOthers(x, y){
-        for(const other of slots){
-          if(other === slot) continue;
-          if(other.style.display === 'none') continue;
-          const p = other.style.transform.match(/translate\(([-.\d]+)px,\s*([-.\d]+)px\)/);
-          if(!p) continue;
-          const ox2 = parseFloat(p[1]), oy2 = parseFloat(p[2]);
-          if(rectsOverlap(x, y, ox2, oy2)) return true;
-        }
-        return false;
-      }
-      function end(){
-        if(!dragging) return;
-        dragging = false;
-        slot.classList.remove('dragging');
-        if(moved){
-          const cur = getTransform();
-          if(collidesWithOthers(cur.x, cur.y)){
-
-            slot.style.transition = 'transform 0.25s cubic-bezier(.3,.9,.35,1.05)';
-            setTransform(ox, oy);
-            setTimeout(() => { slot.style.transition = ''; }, 260);
-          }
-        }
-      }
-
-      slot.addEventListener('touchstart', e => start(e.touches[0].clientX, e.touches[0].clientY), {passive:true});
-      slot.addEventListener('touchmove', e => move(e.touches[0].clientX, e.touches[0].clientY), {passive:true});
-      slot.addEventListener('touchend', end);
-      slot.addEventListener('touchcancel', end);
-
-      if(!('ontouchstart' in window)){
-        slot.addEventListener('mousedown', e => {
-          start(e.clientX, e.clientY);
-          const mm = ev => move(ev.clientX, ev.clientY);
-          const mu = ev => { end(); document.removeEventListener('mousemove', mm); document.removeEventListener('mouseup', mu); };
-          document.addEventListener('mousemove', mm);
-          document.addEventListener('mouseup', mu);
-        });
-      }
-
-      const icon = slot.querySelector('.app-icon');
-      icon.addEventListener('click', e => {
-        if(moved){ e.stopPropagation(); e.preventDefault(); }
-      }, true);
-
-      slot._forceEndDrag = end;
-    });
-  })();
+  // Перетаскивание иконок по сетке — в phone-grid.js (раньше иконки двигались
+  // свободно и не сохраняли позицию после перезахода).
 
   const appContainer = document.getElementById('appContainer');
   const closeHint = document.getElementById('closeHint');
@@ -1118,6 +1011,9 @@ App.walletApp = function() {
       img.style.opacity = 0;
     }
   }
+  // Вызывается из onerror="…" в разметке — такие обработчики видят только
+  // глобальные функции, поэтому без этого запасная иконка монеты не ставилась.
+  window.tokenIconFallback = tokenIconFallback;
 
   let walletSummary = null;
   let livePricesCache = null;

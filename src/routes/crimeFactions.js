@@ -106,7 +106,7 @@ router.post('/', async (req, res) => {
         `💀 <b>Заявка на банду отправлена</b>\n\n` +
         `Банда «${escapeHtml(name)}» отправлена на рассмотрение администрации даркнета. ` +
         `О результате сообщим отдельно.`
-      ).catch(() => {});
+      , { category: 'admin', app: 'darknet' }).catch(() => {});
     }
     return res.status(201).json({ faction: rows[0] });
   } catch (e) {
@@ -408,7 +408,7 @@ router.post('/:id(\\d+)/invite', async (req, res) => {
           `📨 <b>Приглашение в банду</b>\n\n` +
           `Банда «${escapeHtml(facRes.rows[0].name)}» зовёт вас в дело.\n` +
           `Откройте даркнет → «Фракции», чтобы принять или отклонить приглашение.`
-        ).catch(() => {});
+        , { category: 'admin', app: 'darknet' }).catch(() => {});
       }
       return res.status(201).json({ ok: true, inviteId: rows[0].id });
     } catch (e) {

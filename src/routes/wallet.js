@@ -512,15 +512,17 @@ router.post('/send', requireAuth, async (req, res) => {
     // Проверяем настройку notify_transfer_in получателя
     setImmediate(async () => {
       try {
+        // На телефон уведомление приходит всегда; старый флаг notify_transfer_in
+        // (настройки в Wallet) теперь ограничивает только бота. Раньше без строки
+        // в user_notification_settings не приходило вообще ничего.
         const notifRes = await query(
-          `SELECT ns.notify_transfer_in, u.tg_id
-           FROM user_notification_settings ns
-           JOIN users u ON u.id = ns.user_id
-           WHERE ns.user_id = $1`,
+          `SELECT u.tg_id, ns.notify_transfer_in
+           FROM users u LEFT JOIN user_notification_settings ns ON ns.user_id = u.id
+           WHERE u.id = $1`,
           [recipientId]
         );
-        if (notifRes.rows.length > 0 && notifRes.rows[0].notify_transfer_in && notifRes.rows[0].tg_id) {
-          // Получаем данные отправителя (реальный tg_username + ФИО персонажа, если есть)
+        const nr = notifRes.rows[0];
+        if (nr && nr.tg_id) {
           const senderRes = await query(
             `SELECT u.tg_username, u.tg_first_name, u.tg_last_name,
                     (SELECT full_name FROM gov_applications WHERE user_id = u.id AND status='approved' ORDER BY submitted_at DESC LIMIT 1) AS full_name
@@ -530,12 +532,13 @@ router.post('/send', requireAuth, async (req, res) => {
           const s = senderRes.rows[0] || {};
           const senderDisplayName = s.full_name || s.tg_username || [s.tg_first_name, s.tg_last_name].filter(Boolean).join(' ') || 'Пользователь';
           await notifyTransferIn({
-            recipientTgId: notifRes.rows[0].tg_id,
+            recipientTgId: nr.tg_id,
             recipientHandle: recipientRes.rows[0].tg_username || recipientRes.rows[0].full_name || '',
             senderDisplayName,
             senderHandle: s.tg_username || '',
             amount,
             note,
+            botAllowed: nr.notify_transfer_in !== false,
           });
         }
       } catch (e) {

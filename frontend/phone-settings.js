@@ -12,6 +12,9 @@
   'use strict';
 
   const STORE_KEY = 'phone_settings_v1';
+  const CUSTOM_KEY = 'phone_wallpapers_custom_v1'; // свои обои с устройства (сжатые JPEG data URL)
+  const MAX_CUSTOM = 6;
+  const API_BASE = 'https://cotphone.fly.dev';
 
   // ── SVG-хелперы ────────────────────────────────────────────────
   function svgUri(svg) {
@@ -246,9 +249,32 @@
 
   const ACCENTS = ['#0A84FF', '#5E5CE6', '#BF5AF2', '#FF375F', '#FF7A6B', '#FF9F0A', '#FFD60A', '#30D158', '#2FD5C8', '#64D2FF', '#8E8E93'];
 
+  // Приложения телефона: id → подпись (для кнопки «Действие», уведомлений и т.п.)
+  const APPS = [
+    { id: 'wallet', name: 'Wallet' }, { id: 'telegram', name: 'Telegram' }, { id: 'gov', name: 'USA.gov' },
+    { id: 'map', name: 'Карты' }, { id: 'instagram', name: 'Instagram' }, { id: 'forbes', name: 'Forbes' },
+    { id: 'vpn', name: 'VPN' }, { id: 'business', name: 'Business' }, { id: 'darknet', name: 'Даркнет' },
+    { id: 'admin', name: 'Админ' }, { id: 'settings', name: 'Настройки' },
+  ];
+  // Кнопка «Действие»: приложение или системное действие
+  const ACTIONS = [
+    { id: 'silent', name: 'Бесшумный режим' },
+    { id: 'flashlight', name: 'Фонарик' },
+    { id: 'focus', name: 'Фокусирование' },
+    { id: 'controls', name: 'Пункт управления' },
+    { id: 'none', name: 'Без действия' },
+  ];
+
   const DEFAULTS = {
     v: 1,
     wallpaper: { type: 'pair', id: 'aurora', blurHome: false },
+    layout: [],            // порядок иконок на главном экране (id слотов)
+    actionButton: 'silent',
+    notifSound: true,      // звук уведомлений на телефоне
+    cc: {                  // пункт управления
+      airplane: false, wifi: true, cellular: true, bluetooth: true, hotspot: false, airdrop: false,
+      rotationLock: false, silent: false, focus: false, brightness: 1,
+    },
     iconSize: 'small',
     theme: 'classic',
     accent: null, // свой акцент поверх темы (null = акцент темы)
@@ -274,7 +300,8 @@
   function sanitize(s) {
     const out = merge(DEFAULTS, s);
     const w = out.wallpaper;
-    if (!['pair', 'color', 'gradient'].includes(w.type)) out.wallpaper = clone(DEFAULTS.wallpaper);
+    if (!['pair', 'color', 'gradient', 'custom'].includes(w.type)) out.wallpaper = clone(DEFAULTS.wallpaper);
+    if (w.type === 'custom' && !getCustom(w.id)) out.wallpaper = clone(DEFAULTS.wallpaper);
     if (w.type === 'pair' && !PAIRS.some((p) => p.id === w.id)) w.id = DEFAULTS.wallpaper.id;
     if (w.type === 'gradient' && !GRADIENTS.some((g) => g.id === w.id)) w.id = GRADIENTS[0].id;
     if (w.type === 'color' && !/^#[0-9a-fA-F]{6}$/.test(String(w.id))) w.id = COLORS[0];
@@ -284,6 +311,13 @@
     if (out.accent && !/^#[0-9a-fA-F]{6}$/.test(out.accent)) out.accent = null;
     if (!['none', 'winter'].includes(out.decor.mode)) out.decor.mode = 'none';
     out.volume = Math.max(0, Math.min(16, Math.round(Number(out.volume) || 0)));
+    if (!Array.isArray(out.layout)) out.layout = [];
+    out.layout = out.layout.filter((x) => typeof x === 'string').slice(0, 40);
+    const okAction = ACTIONS.some((a) => a.id === out.actionButton) || APPS.some((a) => a.id === out.actionButton);
+    if (!okAction) out.actionButton = DEFAULTS.actionButton;
+    out.notifSound = out.notifSound !== false;
+    out.cc.brightness = Math.max(0.15, Math.min(1, Number(out.cc.brightness) || 1));
+    for (const k of Object.keys(DEFAULTS.cc)) if (k !== 'brightness') out.cc[k] = !!out.cc[k];
     return out;
   }
 
@@ -300,6 +334,46 @@
     return clean;
   }
 
+  // ── Свои обои (с устройства) ───────────────────────────────────
+  function listCustom() {
+    try { const a = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function getCustom(id) { return listCustom().find((c) => c.id === id) || null; }
+  function saveCustomList(list) {
+    try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(list)); return true; } catch (e) { return false; }
+  }
+  /** Сжать выбранный файл и сохранить. Возвращает Promise<{id}|null>. */
+  function addCustomFromFile(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\//.test(file.type)) return reject(new Error('not_image'));
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          // Под экран 390x844 с запасом на ретину, но так, чтобы влезло в localStorage
+          const maxW = 860, maxH = 1860;
+          const k = Math.min(1, maxW / img.width, maxH / img.height);
+          const w = Math.round(img.width * k), h = Math.round(img.height * k);
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          let data = c.toDataURL('image/jpeg', 0.82);
+          if (data.length > 1600000) data = c.toDataURL('image/jpeg', 0.6);
+          URL.revokeObjectURL(url);
+          const item = { id: 'c' + Date.now().toString(36), data };
+          let list = [item].concat(listCustom()).slice(0, MAX_CUSTOM);
+          // Если места мало — выкидываем самые старые, пока не сохранится
+          while (!saveCustomList(list) && list.length > 1) list = list.slice(0, -1);
+          if (!getCustom(item.id)) return reject(new Error('storage_full'));
+          resolve(item);
+        } catch (e) { reject(e); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad_image')); };
+      img.src = url;
+    });
+  }
+  function removeCustom(id) { saveCustomList(listCustom().filter((c) => c.id !== id)); }
+
   // ── Обои → CSS ────────────────────────────────────────────────
   const artCache = {};
   function artUri(artId, home) {
@@ -311,6 +385,10 @@
   function wallpaperCss(settings, which) {
     const w = (settings || DEFAULTS).wallpaper;
     if (w.type === 'color') return w.id;
+    if (w.type === 'custom') {
+      const c = getCustom(w.id);
+      if (c) return 'url("' + c.data + '") center / cover no-repeat';
+    }
     if (w.type === 'gradient') {
       const g = GRADIENTS.find((x) => x.id === w.id) || GRADIENTS[0];
       return g.css;
@@ -387,7 +465,8 @@
   }
 
   window.PhoneSettings = {
-    STORE_KEY, DEFAULTS, THEMES, PAIRS, COLORS, GRADIENTS, ACCENTS,
+    STORE_KEY, DEFAULTS, THEMES, PAIRS, COLORS, GRADIENTS, ACCENTS, APPS, ACTIONS, API_BASE,
+    listCustom, getCustom, addCustomFromFile, removeCustom,
     load, save, commit, sanitize, merge, clone, onChange,
     wallpaperCss, pairPreviewCss, themeVars, applyThemeVars, getTheme,
   };

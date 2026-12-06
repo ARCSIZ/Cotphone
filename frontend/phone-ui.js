@@ -260,10 +260,49 @@
   bindButton($('hwPower'), powerPress);
   bindButton($('hwVolUp'), () => changeVolume(+1));
   bindButton($('hwVolDown'), () => changeVolume(-1));
-  bindButton($('hwAction'), () => {
-    haptic('heavy');
-    Island.notify({ title: 'Кнопка действия', text: 'Назначение появится в следующих обновлениях', icon: '⚡' });
-  });
+  bindButton($('hwAction'), () => { haptic('heavy'); runAction(); });
+
+  // ── Кнопка «Действие»: что делает — выбирается в «Настройки → Кнопка «Действие»» ──
+  const SYS_ICO = {
+    bell: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.4 15.5A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.5L18 12.6V9a6 6 0 0 0-6-6Z" fill="currentColor"/><path d="M9.5 19a2.5 2.5 0 0 0 5 0" fill="currentColor"/></svg>',
+    bellOff: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.4 15.5A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.5L18 12.6V9a6 6 0 0 0-6-6Z" fill="currentColor"/><path d="M9.5 19a2.5 2.5 0 0 0 5 0" fill="currentColor"/><path d="M4 3.5l16 17" stroke="#FF453A" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    moon: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" fill="currentColor"/></svg>',
+    gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" stroke="currentColor" stroke-width="2"/><path d="M19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7 7 0 0 1-1.7 1l-.3 2h-4l-.3-2a7 7 0 0 1-1.7-1l-1.9.7-2-3.4 1.6-1.2a7 7 0 0 1 0-3L3 9.3l2-3.4 1.9.7a7 7 0 0 1 1.7-1l.3-2h4l.3 2a7 7 0 0 1 1.7 1l1.9-.7 2 3.4-1.6 1.2a7 7 0 0 1 0 3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+  };
+  function toggleCc(key) {
+    const next = PS.clone(settings);
+    next.cc[key] = !next.cc[key];
+    settings = PS.commit(next);
+    return settings.cc[key];
+  }
+  function runAction() {
+    const a = settings.actionButton;
+    if (a === 'none') {
+      Island.notify({ title: 'Кнопка «Действие»', text: 'Выберите действие в Настройках', iconHtml: SYS_ICO.gear, color: '#8E8E93' });
+    } else if (a === 'silent') {
+      const on = toggleCc('silent');
+      Island.notify({ title: on ? 'Бесшумный режим' : 'Звонок', text: on ? 'Включён' : 'Бесшумный режим выключен', iconHtml: on ? SYS_ICO.bellOff : SYS_ICO.bell, color: on ? '#FF3B30' : '#636366', duration: 1800, haptic: false });
+    } else if (a === 'focus') {
+      const on = toggleCc('focus');
+      Island.notify({ title: 'Фокусирование', text: on ? 'Не беспокоить — вкл.' : 'Выключено', iconHtml: SYS_ICO.moon, color: on ? '#5E5CE6' : '#636366', duration: 1800, haptic: false });
+    } else if (a === 'flashlight') {
+      if (window.PhoneControl) window.PhoneControl.toggleFlashlight();
+    } else if (a === 'controls') {
+      if (window.PhoneControl) window.PhoneControl.openControlCenter();
+    } else {
+      openAppFromSystem(a);
+    }
+  }
+  /** Открыть приложение «системно»: разбудить экран, разблокировать, закрыть другое. */
+  function openAppFromSystem(app) {
+    if (screenIsOff) { screenIsOff = false; screenOff.classList.remove('on'); }
+    if (window.PhoneControl) window.PhoneControl.closeShades();
+    const go = () => {
+      document.querySelectorAll('.app-container.open').forEach((el) => el.classList.remove('open'));
+      setTimeout(() => { if (typeof window.openApp === 'function') window.openApp(app); }, 30);
+    };
+    if (window.PhoneLock && window.PhoneLock.isLocked()) { window.PhoneLock.unlock(); setTimeout(go, 380); } else go();
+  }
 
   // ════════════════════════════════════════════════════════════════
   // Режим настройки главного экрана
@@ -286,6 +325,7 @@
     wpTab = draft.wallpaper.type;
     haptic('medium');
     homescreen.classList.add('editing');
+    phone.classList.add('editing-home');
     czLayer.classList.add('active');
     // Отменяем перетаскивание иконки, если палец был на ней
     document.querySelectorAll('.app-slot').forEach((sl) => { if (typeof sl._forceEndDrag === 'function') sl._forceEndDrag(); });
@@ -295,6 +335,7 @@
     closePanel();
     editing = false;
     homescreen.classList.remove('editing');
+    phone.classList.remove('editing-home');
     czLayer.classList.remove('active');
     if (save) {
       const changed = JSON.stringify(draft) !== JSON.stringify(settings);
@@ -373,6 +414,7 @@
     czPanel.style.opacity = '0';
     setTimeout(() => {
       renderPanel();
+      bindStrip();
       czPanel.style.opacity = '';
       fitPanelHeight();
     }, 120);
@@ -383,6 +425,8 @@
     back: '<svg width="9" height="15" viewBox="0 0 9 15" fill="none"><path d="M7.5 1.5l-6 6 6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     close: '<svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     grid: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="7.5" height="7.5" rx="2" fill="currentColor"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2" fill="currentColor"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2" fill="currentColor"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" fill="currentColor"/></svg>',
+    plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    flake: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="margin-right:3px;vertical-align:-1px"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/></svg>',
     photo: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="3" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9.5" r="1.8" fill="currentColor"/><path d="M4 17l5-5 4 4 3-3 4 4" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>',
   };
 
@@ -424,11 +468,26 @@
       const w = draft.wallpaper;
       let body = '';
       if (wpTab === 'pair') {
-        body = `<div class="cz-strip">${PS.PAIRS.map((p) => `
-          <div class="cz-pair ${w.type === 'pair' && w.id === p.id ? 'sel' : ''}" data-act="pair" data-v="${p.id}">
-            <div class="cz-pair-imgs"><span style="background:${esc(PS.pairPreviewCss(p.id, 'lock'))}"></span><span style="background:${esc(PS.pairPreviewCss(p.id, 'home'))}"></span></div>
-            <div class="cz-pair-name">${p.winter ? '❄ ' : ''}${esc(p.name)}</div>
-          </div>`).join('')}</div>`;
+        const custom = PS.listCustom().map((c) => `
+          <div class="cz-pair ${w.type === 'custom' && w.id === c.id ? 'sel' : ''}" data-act="custom" data-v="${c.id}">
+            <div class="cz-pair-imgs"><span style="background:url('${c.data}') center/cover"></span><span style="background:url('${c.data}') center/cover"></span></div>
+            <div class="cz-del" data-act="delcustom" data-v="${c.id}">${ICO.close}</div>
+            <div class="cz-pair-name">Моё фото</div>
+          </div>`).join('');
+        body = `<div class="cz-strip-wrap">
+          <div class="cz-arrow l" data-act="scroll" data-v="-1">${ICO.back}</div>
+          <div class="cz-strip">
+            <div class="cz-add" data-act="addphoto"><div class="cz-add-box">${ICO.plus}</div><div class="cz-pair-name">Своё фото</div></div>
+            ${custom}
+            ${PS.PAIRS.map((p) => `
+            <div class="cz-pair ${w.type === 'pair' && w.id === p.id ? 'sel' : ''}" data-act="pair" data-v="${p.id}">
+              <div class="cz-pair-imgs"><span style="background:${esc(PS.pairPreviewCss(p.id, 'lock'))}"></span><span style="background:${esc(PS.pairPreviewCss(p.id, 'home'))}"></span></div>
+              <div class="cz-pair-name">${p.winter ? ICO.flake : ''}${esc(p.name)}</div>
+            </div>`).join('')}
+          </div>
+          <div class="cz-arrow r" data-act="scroll" data-v="1">${ICO.chev}</div>
+        </div>
+        <input type="file" accept="image/*" id="czFile" hidden>`;
       } else if (wpTab === 'color') {
         body = `<div class="cz-swatches">${PS.COLORS.map((c) => `<div class="cz-sw ${w.type === 'color' && w.id === c ? 'sel' : ''}" data-act="color" data-v="${c}" style="background:${c}"></div>`).join('')}</div>`;
       } else {
@@ -448,6 +507,7 @@
   function wallpaperName(w) {
     if (w.type === 'pair') { const p = PS.PAIRS.find((x) => x.id === w.id); return 'Пара «' + (p ? p.name : '') + '»'; }
     if (w.type === 'gradient') { const g = PS.GRADIENTS.find((x) => x.id === w.id); return 'Градиент «' + (g ? g.name : '') + '»'; }
+    if (w.type === 'custom') return 'Своё фото';
     return 'Цвет';
   }
 
@@ -460,9 +520,23 @@
     if (act === 'close') return closePanel();
     if (act === 'back') return goTo('menu');
     if (act === 'customize' || act === 'wallpaper') return goTo(act);
+    if (act === 'scroll') {
+      const st = czPanel.querySelector('.cz-strip');
+      if (st) st.scrollBy({ left: Number(v) * 220, behavior: 'smooth' });
+      return;
+    }
+    if (act === 'addphoto') { const f = $('czFile'); if (f) f.click(); return; }
+    if (act === 'delcustom') {
+      PS.removeCustom(v);
+      if (draft.wallpaper.type === 'custom' && draft.wallpaper.id === v) draft.wallpaper = PS.clone(PS.DEFAULTS.wallpaper);
+      if (settings.wallpaper.type === 'custom' && settings.wallpaper.id === v) settings = PS.commit(Object.assign(PS.clone(settings), { wallpaper: PS.clone(PS.DEFAULTS.wallpaper) }));
+      previewDraft(); renderPanel(); bindStrip(); fitPanelHeight();
+      return;
+    }
+    if (stripDragged) return; // это был свайп ленты, а не выбор
     if (act === 'size') { draft.iconSize = v; }
-    else if (act === 'tab') { wpTab = v; renderPanel(); fitPanelHeight(); return; }
-    else if (act === 'pair' || act === 'color' || act === 'gradient') {
+    else if (act === 'tab') { wpTab = v; renderPanel(); bindStrip(); fitPanelHeight(); return; }
+    else if (act === 'pair' || act === 'color' || act === 'gradient' || act === 'custom') {
       draft.wallpaper = { type: act, id: v, blurHome: draft.wallpaper.blurHome };
     } else if (act === 'blur') { draft.wallpaper.blurHome = !draft.wallpaper.blurHome; }
     // Сохраняем прокрутку ленты пар при перерисовке
@@ -470,9 +544,49 @@
     const scroll = strip ? strip.scrollLeft : 0;
     previewDraft();
     renderPanel();
+    bindStrip();
     const strip2 = czPanel.querySelector('.cz-strip');
     if (strip2) strip2.scrollLeft = scroll;
   });
+
+  // Своё фото с устройства
+  czPanel.addEventListener('change', (e) => {
+    if (e.target.id !== 'czFile' || !e.target.files || !e.target.files[0]) return;
+    PS.addCustomFromFile(e.target.files[0]).then((item) => {
+      draft.wallpaper = { type: 'custom', id: item.id, blurHome: draft.wallpaper.blurHome };
+      previewDraft(); renderPanel(); bindStrip(); fitPanelHeight();
+    }).catch((err) => {
+      Island.notify({ title: 'Не удалось добавить фото', text: err && err.message === 'storage_full' ? 'Мало места: удалите старые свои обои' : 'Выберите изображение', iconHtml: ICO.photo, color: '#FF3B30' });
+    });
+  });
+
+  // Лента обоев листается: пальцем — нативно, мышью — перетаскиванием, колесом — вбок
+  let stripDragged = false;
+  function bindStrip() {
+    const st = czPanel.querySelector('.cz-strip');
+    if (!st || st._bound) return;
+    st._bound = true;
+    let down = false, sx = 0, sl = 0;
+    st.addEventListener('pointerdown', (e) => {
+      stripDragged = false;
+      if (e.pointerType !== 'mouse') return;
+      down = true; sx = e.clientX; sl = st.scrollLeft;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!down) return;
+      const dx = e.clientX - sx;
+      if (Math.abs(dx) > 5) { stripDragged = true; st.classList.add('grabbing'); }
+      st.scrollLeft = sl - dx;
+    });
+    window.addEventListener('pointerup', () => {
+      if (!down) return;
+      down = false; st.classList.remove('grabbing');
+      setTimeout(() => { stripDragged = false; }, 0);
+    });
+    st.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { st.scrollLeft += e.deltaY; e.preventDefault(); }
+    }, { passive: false });
+  }
 
   // Не даём долгому нажатию/перетаскиванию «пролезть» сквозь панель
   czLayer.addEventListener('pointerdown', (e) => { if (e.target.closest('.cz-capsule')) e.stopPropagation(); });
@@ -483,5 +597,11 @@
     syncIslandVisibility();
   });
 
-  window.PhoneUI = { enterEditMode, exitEditMode, applySettings, get settings() { return settings; } };
+  window.PhoneUI = {
+    enterEditMode, exitEditMode, applySettings, haptic, esc, openAppFromSystem, runAction,
+    get settings() { return settings; },
+    get editing() { return editing; },
+    get screenIsOff() { return screenIsOff; },
+    wake() { if (screenIsOff) { screenIsOff = false; screenOff.classList.remove('on'); } },
+  };
 })();

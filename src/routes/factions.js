@@ -120,7 +120,7 @@ router.post('/', async (req, res) => {
           `🏛 <b>Заявка на фракцию отправлена</b>\n\n` +
           `Фракция «${escapeHtml(name)}» отправлена на рассмотрение администрации. ` +
           `О результате сообщим отдельно.`
-        ).catch(() => {});
+        , { category: 'admin', app: 'gov' }).catch(() => {});
       }
       return res.status(201).json({ faction: rows[0] });
     } catch (e) {
@@ -436,7 +436,7 @@ router.post('/:id(\\d+)/invite', async (req, res) => {
           `📨 <b>Приглашение в фракцию</b>\n\n` +
           `Фракция «${escapeHtml(facRes.rows[0].name)}» пригласила вас вступить.\n` +
           `Откройте раздел «Фракции», чтобы принять или отклонить приглашение.`
-        ).catch(() => {});
+        , { category: 'admin', app: 'gov' }).catch(() => {});
       }
       return res.status(201).json({ ok: true, inviteId: rows[0].id });
     } catch (e) {
