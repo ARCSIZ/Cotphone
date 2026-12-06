@@ -49,7 +49,9 @@ app.use('/api', (req, res, next) => {
 // прочих роутов, а GET (ленты, балансы) не трогаем.
 const { rateLimit } = require('./middleware/rateLimit');
 const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
-app.use('/api/auth', rateLimit({ windowMs: 60 * 1000, max: 30, keyPrefix: 'auth' }));
+// Каждое приложение телефона (iframe) входит само — это ~10 запросов на одно открытие,
+// поэтому лимит щедрый: он защищает от перебора, а не от обычных перезаходов.
+app.use('/api/auth', rateLimit({ windowMs: 60 * 1000, max: 200, keyPrefix: 'auth' }));
 for (const prefix of ['/api/wallet', '/api/trading', '/api/treasury', '/api/darknet', '/api/business', '/api/factions', '/api/crime-factions']) {
   app.use(prefix, rateLimit({ windowMs: 60 * 1000, max: 60, keyPrefix: 'money' + prefix, methods: WRITE_METHODS }));
 }
