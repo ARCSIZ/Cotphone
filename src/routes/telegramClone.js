@@ -75,7 +75,7 @@ router.post('/onboard', requireAuth, async (req, res) => {
     // Тех, кто уже прошёл онбординг раньше (до введения этого правила), это
     // не трогает — проверяем только на входе в сам онбординг.
     const approved = await query(
-      `SELECT id FROM gov_applications WHERE user_id = $1 AND status = 'approved' AND deleted_at IS NULL LIMIT 1`,
+      `SELECT id FROM gov_applications WHERE persona_user_id = $1 AND status = 'approved' AND deleted_at IS NULL LIMIT 1`,
       [req.user.uid]
     );
     if (approved.rows.length === 0) {

@@ -161,7 +161,14 @@ function attachWebSocketServer(server) {
             ws.close();
             return;
           }
+          // Сокет работает от имени АКТИВНОГО персонажа аккаунта (см. personas.js):
+          // уведомления, presence и сообщения Telegram-клона — у каждого персонажа свои.
+          // Без одобренного активного персонажа — остаётся аккаунт (телефон заблокирован).
           userId = decoded.uid;
+          try {
+            const active = await require('../personas').resolveActive(decoded.uid);
+            if (active.personaUserId) userId = active.personaUserId;
+          } catch (e) { console.error('[ws] persona resolve failed:', e.message); }
           authenticated = true;
           if (msg.client === 'phone') {
             ws.isPhone = true;

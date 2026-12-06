@@ -88,19 +88,21 @@ app.get('/api/maintenance-status', async (req, res) => {
 });
 app.use('/api', maintenanceGate);
 
+// Приложения телефона работают от имени активного персонажа (см. personas.js).
+const { personaScope } = require('./middleware/auth');
 app.use('/api/upload', require('./routes/upload').router);
-app.use('/api/telegram', require('./routes/telegramClone'));
-app.use('/api/instagram', require('./routes/instagram'));
-app.use('/api/wallet', require('./routes/wallet'));
+app.use('/api/telegram', personaScope('strict'), require('./routes/telegramClone'));
+app.use('/api/instagram', personaScope('strict'), require('./routes/instagram'));
+app.use('/api/wallet', personaScope('strict'), require('./routes/wallet'));
 app.use('/api/gov', require('./routes/gov'));
-app.use('/api/factions', require('./routes/factions'));
-app.use('/api/crime-factions', require('./routes/crimeFactions'));
-app.use('/api/business', require('./routes/business'));
+app.use('/api/factions', personaScope('strict'), require('./routes/factions'));
+app.use('/api/crime-factions', personaScope('strict'), require('./routes/crimeFactions'));
+app.use('/api/business', personaScope('strict'), require('./routes/business'));
 app.use('/api/treasury', require('./routes/treasury'));
-app.use('/api/darknet', require('./routes/darknet'));
+app.use('/api/darknet', personaScope('strict'), require('./routes/darknet'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/server', require('./routes/serverApi'));
-app.use('/api/phone', require('./routes/phone'));
+app.use('/api/phone', personaScope('soft'), require('./routes/phone'));
 
 // ── 404 для неизвестных API-роутов ─────────────────────────────
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
@@ -123,6 +125,7 @@ async function start() {
   }
   try {
     await require('./adminIds').syncTechAdmins();
+    await require('./personas').backfill().catch((e) => console.error('[personas] backfill error:', e.message));
   } catch (e) {
     console.error('[server] failed to sync main admin roles:', e);
   }

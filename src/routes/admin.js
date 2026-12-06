@@ -218,6 +218,14 @@ router.patch('/applications/:caseNumber', async (req, res) => {
     if (rows.length === 0) return res.status(404).json({ error: 'not_found' });
     const app = rows[0];
 
+    // Одобренный персонаж получает свой «телефон» (кошелёк, соцсети…) — см. personas.js.
+    const personas = require('../personas');
+    personas.invalidate(app.user_id);
+    let personaId = null;
+    if (status === 'approved') {
+      try { personaId = await personas.ensurePersona(app.id); } catch (e) { console.error('[admin] ensurePersona failed:', e.message); }
+    }
+
     // Кто принял/отклонил — фиксируем в общем журнале действий (для фильтров/аудита),
     // а не только в reviewed_by анкеты.
     if (status === 'approved' || status === 'rejected') {
@@ -235,6 +243,13 @@ router.patch('/applications/:caseNumber', async (req, res) => {
         const targetRes = await query('SELECT id, tg_id, tg_username, tg_first_name FROM users WHERE id = $1', [app.user_id]);
         const actor = actorRes.rows[0];
         const target = targetRes.rows[0];
+        // «Одобрено» — на телефон самого персонажа (у него теперь свой телефон),
+        // бот всё равно пишет владельцу (tg_id персоны < 0 → phoneNotify найдёт владельца).
+        let notifyTgId = target?.tg_id;
+        if (status === 'approved' && personaId && personaId !== app.user_id) {
+          const pr = await query('SELECT tg_id FROM users WHERE id = $1', [personaId]);
+          if (pr.rows[0]) notifyTgId = pr.rows[0].tg_id;
+        }
 
         if (status === 'approved' || status === 'rejected') {
           await logFeed.logCharacterDecision({
@@ -243,13 +258,13 @@ router.patch('/applications/:caseNumber', async (req, res) => {
           });
         }
 
-        if (target?.tg_id) {
+        if (notifyTgId) {
           const passportLabel = app.passport_number ? `паспорт #${app.passport_number}` : `ID персонажа ${escapeHtmlNotif(app.case_number)}`;
           if (status === 'approved') {
-            await sendTelegramMessage(target.tg_id,
+            await sendTelegramMessage(notifyTgId,
               `✅ <b>Анкета одобрена</b>\n\nПерсонаж «${escapeHtmlNotif(app.full_name)}» (${passportLabel}) прошёл проверку.`, { category: 'admin', app: 'gov' });
           } else if (status === 'rejected') {
-            await sendTelegramMessage(target.tg_id,
+            await sendTelegramMessage(notifyTgId,
               `❌ <b>Анкета отклонена</b>\n\nПерсонаж «${escapeHtmlNotif(app.full_name)}» (${passportLabel}) не прошёл проверку.\n📝 Причина: ${escapeHtmlNotif(reason)}\n\nВы можете исправить анкету и подать её заново.`, { category: 'admin', app: 'gov' });
           }
         }
@@ -284,6 +299,7 @@ router.delete('/applications/:caseNumber', async (req, res) => {
     );
     if (rows.length === 0) return res.status(404).json({ error: 'not_found' });
     const wasApproved = rows[0].status === 'approved';
+    require('../personas').invalidate(rows[0].user_id);
     await logAction(req.user.uid, rows[0].user_id, 'delete_character', {
       case_number: rows[0].case_number,
       full_name: rows[0].full_name,
@@ -971,7 +987,7 @@ router.get('/users', async (req, res) => {
       FROM users u
       LEFT JOIN tg_profiles p ON p.user_id = u.id
       LEFT JOIN wallets w ON w.user_id = u.id
-      WHERE u.id != 0`;
+      WHERE u.id != 0 AND u.owner_user_id IS NULL`;
     if (q) {
       sql += ` AND (
         p.handle ILIKE $1 OR p.display_name ILIKE $1 OR u.tg_username ILIKE $1 OR u.tg_id::text ILIKE $1

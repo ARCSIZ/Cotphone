@@ -231,6 +231,7 @@ router.delete('/applications/:caseNumber', requireAuth, async (req, res) => {
        RETURNING id, slot, case_number, full_name`,
       [app.id, req.user.uid]
     );
+    require('../personas').invalidate(req.user.uid);
     return res.json({ ok: true, deleted: updated[0] });
   } catch (e) {
     console.error('[gov/applications DELETE] error:', e);

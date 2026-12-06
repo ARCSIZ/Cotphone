@@ -63,7 +63,7 @@ router.get('/my-transfer-id', requireAuth, async (req, res) => {
        FROM users u
        LEFT JOIN LATERAL (
          SELECT full_name, passport_number FROM gov_applications
-         WHERE user_id = u.id AND status = 'approved' AND deleted_at IS NULL
+         WHERE persona_user_id = u.id AND status = 'approved' AND deleted_at IS NULL
          ORDER BY submitted_at DESC LIMIT 1
        ) g ON true
        WHERE u.id = $1`,
@@ -172,10 +172,11 @@ router.get('/forbes-top10', requireAuth, async (req, res) => {
          JOIN wallets w ON w.user_id = u.id
          LEFT JOIN LATERAL (
            SELECT full_name, passport_number, form_data->>'photo' AS photo_url FROM gov_applications
-           WHERE user_id = u.id AND status = 'approved' AND deleted_at IS NULL
+           WHERE persona_user_id = u.id AND status = 'approved' AND deleted_at IS NULL
            ORDER BY submitted_at DESC LIMIT 1
          ) g ON true
-         WHERE u.is_banned = FALSE`
+         LEFT JOIN users o ON o.id = u.owner_user_id
+         WHERE u.is_banned = FALSE AND COALESCE(o.is_banned, FALSE) = FALSE`
       ),
       getPrices(),
     ]);
@@ -358,7 +359,7 @@ router.get('/search', requireAuth, async (req, res) => {
        FROM users u
        LEFT JOIN LATERAL (
          SELECT full_name, passport_number, form_data->>'photo' AS photo_url FROM gov_applications
-         WHERE user_id = u.id AND status = 'approved' AND deleted_at IS NULL
+         WHERE persona_user_id = u.id AND status = 'approved' AND deleted_at IS NULL
          ORDER BY submitted_at DESC LIMIT 1
        ) g ON true
        WHERE u.id != $2
@@ -400,7 +401,7 @@ router.get('/resolve', requireAuth, async (req, res) => {
        FROM users u
        LEFT JOIN LATERAL (
          SELECT full_name, passport_number, form_data->>'photo' AS photo_url FROM gov_applications
-         WHERE user_id = u.id AND status = 'approved' AND deleted_at IS NULL
+         WHERE persona_user_id = u.id AND status = 'approved' AND deleted_at IS NULL
          ORDER BY submitted_at DESC LIMIT 1
        ) g ON true
        WHERE u.id = $1`,
@@ -459,7 +460,7 @@ router.post('/send', requireAuth, async (req, res) => {
 
     const recipientRes = await client.query(
       `SELECT u.id AS user_id, u.tg_username,
-              (SELECT full_name FROM gov_applications WHERE user_id = u.id AND status='approved' ORDER BY submitted_at DESC LIMIT 1) AS full_name
+              (SELECT full_name FROM gov_applications WHERE persona_user_id = u.id AND status = 'approved' ORDER BY submitted_at DESC LIMIT 1) AS full_name
        FROM users u WHERE u.id = $1`,
       [recipientUserId]
     );
@@ -525,7 +526,7 @@ router.post('/send', requireAuth, async (req, res) => {
         if (nr && nr.tg_id) {
           const senderRes = await query(
             `SELECT u.tg_username, u.tg_first_name, u.tg_last_name,
-                    (SELECT full_name FROM gov_applications WHERE user_id = u.id AND status='approved' ORDER BY submitted_at DESC LIMIT 1) AS full_name
+                    (SELECT full_name FROM gov_applications WHERE persona_user_id = u.id AND status = 'approved' ORDER BY submitted_at DESC LIMIT 1) AS full_name
              FROM users u WHERE u.id = $1`,
             [req.user.uid]
           );
@@ -812,7 +813,7 @@ router.get('/history', requireAuth, async (req, res) => {
        LEFT JOIN users u ON u.id = t.counterparty_id
        LEFT JOIN LATERAL (
          SELECT full_name, form_data->>'photo' AS photo_url FROM gov_applications
-         WHERE user_id = t.counterparty_id AND status = 'approved' AND deleted_at IS NULL
+         WHERE persona_user_id = t.counterparty_id AND status = 'approved' AND deleted_at IS NULL
          ORDER BY submitted_at DESC LIMIT 1
        ) g ON true
        WHERE t.user_id = $1
@@ -847,7 +848,7 @@ router.get('/transactions/:id', requireAuth, async (req, res) => {
        LEFT JOIN users u ON u.id = t.counterparty_id
        LEFT JOIN LATERAL (
          SELECT full_name, form_data->>'photo' AS photo_url FROM gov_applications
-         WHERE user_id = t.counterparty_id AND status = 'approved' AND deleted_at IS NULL
+         WHERE persona_user_id = t.counterparty_id AND status = 'approved' AND deleted_at IS NULL
          ORDER BY submitted_at DESC LIMIT 1
        ) g ON true
        WHERE t.id = $1 AND t.user_id = $2`,

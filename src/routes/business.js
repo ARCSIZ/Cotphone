@@ -305,7 +305,7 @@ router.get('/:id(\\d+)', async (req, res) => {
          LEFT JOIN tg_profiles p ON p.user_id = m.user_id
          LEFT JOIN LATERAL (
            SELECT full_name, passport_number FROM gov_applications
-           WHERE user_id = m.user_id AND status = 'approved' AND deleted_at IS NULL
+           WHERE persona_user_id = m.user_id AND status = 'approved' AND deleted_at IS NULL
            ORDER BY submitted_at DESC LIMIT 1
          ) g ON true
          WHERE m.business_id = $1
@@ -346,24 +346,24 @@ router.get('/:id(\\d+)/search-users', async (req, res) => {
     if (bizRes.rows[0].owner_id !== req.user.uid) return res.status(403).json({ error: 'owner_only' });
 
     const { rows } = await query(
-      `SELECT DISTINCT g.user_id, g.full_name, g.passport_number,
+      `SELECT DISTINCT g.persona_user_id AS user_id, g.full_name, g.passport_number,
               COALESCE(p.display_name, u.tg_first_name, 'Игрок') AS display_name,
               u.tg_username
        FROM gov_applications g
        JOIN users u ON u.id = g.user_id AND u.is_banned = FALSE
-       LEFT JOIN tg_profiles p ON p.user_id = g.user_id
-       WHERE g.status = 'approved' AND g.deleted_at IS NULL
+       LEFT JOIN tg_profiles p ON p.user_id = g.persona_user_id
+       WHERE g.status = 'approved' AND g.deleted_at IS NULL AND g.persona_user_id IS NOT NULL
          AND (
            g.passport_number::text LIKE $1
            OR lower(g.full_name) LIKE lower($2)
            OR lower(u.tg_username) LIKE lower($2)
          )
          AND NOT EXISTS (
-           SELECT 1 FROM business_members m WHERE m.user_id = g.user_id
+           SELECT 1 FROM business_members m WHERE m.user_id = g.persona_user_id
          )
          AND NOT EXISTS (
            SELECT 1 FROM business_invites iv
-           WHERE iv.business_id = $3 AND iv.user_id = g.user_id AND iv.status = 'pending'
+           WHERE iv.business_id = $3 AND iv.user_id = g.persona_user_id AND iv.status = 'pending'
          )
        ORDER BY g.full_name LIMIT 10`,
       [`${q}%`, `%${q}%`, businessId]

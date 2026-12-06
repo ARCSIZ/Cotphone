@@ -176,6 +176,8 @@
     if (e.origin === window.location.origin && e.data && e.data.type === 'tg-active-chat') tgActiveChat = e.data.chatId != null ? String(e.data.chatId) : null;
   });
   function incoming(n) {
+    // Телефон неодобренного персонажа заблокирован — уведомления другого персонажа не показываем.
+    if (window.PhoneCharacters && window.PhoneCharacters.isLocked()) return;
     // Сгруппированное уведомление (тот же id) — обновить и поднять наверх
     list = list.filter((x) => x.id !== n.id);
     list.unshift(n);

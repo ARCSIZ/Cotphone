@@ -833,3 +833,20 @@ CREATE TABLE IF NOT EXISTS cotphone_accounts (
   bot_silent             BOOLEAN NOT NULL DEFAULT false,      -- присылать в бота без звука
   updated_at             TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ═══════════════════════════════════════════════════════════════
+-- Персонажи как отдельные «телефоны» (до 3 на аккаунт).
+-- У каждого одобренного персонажа свой users-ряд («персона»): свой кошелёк,
+-- Telegram/Instagram-профили, уведомления, бизнесы/фракции. Первый персонаж
+-- аккаунта использует сам аккаунт (users.id аккаунта) — поэтому все уже
+-- существующие данные игрока остаются у его первого персонажа без миграции.
+-- Остальные получают «теневой» users-ряд: owner_user_id → аккаунт,
+-- tg_id = -id (отрицательный, чтобы не конфликтовать с UNIQUE tg_id;
+-- бот всё равно пишет в личку владельца, см. phoneNotify.resolveUser).
+-- gov_applications.persona_user_id — чей «телефон» у этой анкеты.
+-- Создаётся в src/personas.js (при одобрении анкеты и бэкфиллом при старте).
+-- ═══════════════════════════════════════════════════════════════
+ALTER TABLE users ADD COLUMN IF NOT EXISTS owner_user_id BIGINT REFERENCES users(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS idx_users_owner ON users(owner_user_id) WHERE owner_user_id IS NOT NULL;
+ALTER TABLE gov_applications ADD COLUMN IF NOT EXISTS persona_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_gov_apps_persona ON gov_applications(persona_user_id) WHERE persona_user_id IS NOT NULL;

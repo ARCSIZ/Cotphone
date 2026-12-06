@@ -53,12 +53,19 @@ function fromBotText(html) {
 
 // ── Пользователь / настройки ───────────────────────────────────
 async function resolveUser({ userId, tgId }) {
+  // Персонаж (теневой users-ряд, tg_id < 0): телефон — его, а бот пишет в личку
+  // владельца аккаунта (bot_tg) с его настройками дублирования (account_id).
+  const sel = `SELECT u.id, u.tg_id, COALESCE(o.tg_id, u.tg_id) AS bot_tg, COALESCE(u.owner_user_id, u.id) AS account_id,
+                      (SELECT full_name FROM gov_applications g WHERE g.persona_user_id = u.id LIMIT 1) AS character_name,
+                      (SELECT count(*)::int FROM gov_applications g WHERE g.user_id = COALESCE(u.owner_user_id, u.id)
+                         AND g.persona_user_id IS NOT NULL AND g.deleted_at IS NULL) AS persona_count
+               FROM users u LEFT JOIN users o ON o.id = u.owner_user_id`;
   if (userId) {
-    const { rows } = await query('SELECT id, tg_id FROM users WHERE id = $1', [userId]);
+    const { rows } = await query(`${sel} WHERE u.id = $1`, [userId]);
     return rows[0] || null;
   }
   if (tgId) {
-    const { rows } = await query('SELECT id, tg_id FROM users WHERE tg_id = $1', [String(tgId)]);
+    const { rows } = await query(`${sel} WHERE u.tg_id = $1`, [String(tgId)]);
     return rows[0] || null;
   }
   return null;
@@ -67,6 +74,10 @@ async function getBotPrefs(userId) {
   const { rows } = await query('SELECT bot_prefs, bot_silent FROM cotphone_accounts WHERE user_id = $1', [userId]);
   const prefs = (rows[0] && rows[0].bot_prefs) || {};
   return { prefs, silent: !!(rows[0] && rows[0].bot_silent) };
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function hub() {
@@ -94,7 +105,7 @@ async function deliver(n) {
     const user = await resolveUser(n);
     if (!user) {
       // Игрок ещё ни разу не заходил в Mini App — только бот (если есть куда).
-      if (n.tgId && n.botText && n.botAllowed !== false) await sendBotMessage(n.tgId, n.botText);
+      if (n.tgId && Number(n.tgId) > 0 && n.botText && n.botAllowed !== false) await sendBotMessage(n.tgId, n.botText);
       return null;
     }
     const category = CATEGORIES.includes(n.category) ? n.category : 'system';
@@ -135,9 +146,12 @@ async function deliver(n) {
       try { hub().sendTo(user.id, { type: 'phone-notification', notification }); } catch (e) { /* ws не поднят */ }
     }
 
-    if (n.botText && n.botAllowed !== false && user.tg_id) {
-      const { prefs, silent } = await getBotPrefs(user.id);
-      if (prefs[category] !== false) await sendBotMessage(user.tg_id, n.botText, { silent });
+    if (n.botText && n.botAllowed !== false && user.bot_tg && Number(user.bot_tg) > 0) {
+      const { prefs, silent } = await getBotPrefs(user.account_id);
+      // Несколько персонажей — подписываем, к кому относится уведомление.
+      const text = user.persona_count > 1 && user.character_name
+        ? `<b>[${escapeHtml(user.character_name)}]</b>\n${n.botText}` : n.botText;
+      if (prefs[category] !== false) await sendBotMessage(user.bot_tg, text, { silent });
     }
     return notification;
   } catch (e) {

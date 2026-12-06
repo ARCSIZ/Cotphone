@@ -427,6 +427,11 @@ App.index = function() {
   function openApp(which){
     if(appTransitioning) return;
     if(maintenanceModeActive) return; // тех. работы: обычным юзерам приложения недоступны
+    // Анкета активного персонажа не одобрена — телефон заблокирован (кроме USA.gov и Настроек)
+    if(window.PhoneCharacters && window.PhoneCharacters.isLocked() && !window.PhoneCharacters.isAllowedWhenLocked(which)){
+      window.PhoneCharacters.flashLock();
+      return;
+    }
     appTransitioning = true;
     if(which === 'telegram'){
       const frameEl = document.getElementById('telegramFrame');

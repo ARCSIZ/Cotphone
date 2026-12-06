@@ -249,28 +249,36 @@
         if (!profile) return `<div class="group-foot" style="padding-top:20px">${profileState === 'error' ? 'Не удалось загрузить аккаунт. Проверьте соединение.' : 'Загрузка…'}</div>`;
         const p = profile;
         const chars = p.characters || [];
-        const charRows = chars.length
-          ? chars.map((c) => row({ act: 'char', v: c.id, label: c.fullName, value: c.passportNumber ? 'паспорт #' + c.passportNumber : null, right: (p.activeCharacter && p.activeCharacter.id === c.id) ? `<span class="check">${I.check}</span>` : '<span style="width:16px"></span>' })).join('')
-          : '';
+        const activeId = p.activeCharacter && p.activeCharacter.id;
+        const STATUS = { approved: '', pending: 'на рассмотрении', rejected: 'отклонена' };
+        const charRows = chars.map((c) => row({
+          act: 'char', v: c.id, label: c.fullName,
+          value: [c.passportNumber ? 'паспорт #' + c.passportNumber : null, STATUS[c.status] || null].filter(Boolean).join(' · ') || null,
+          right: c.id === activeId ? `<span class="check">${I.check}</span>` : '<span style="width:16px"></span>',
+        })).join('');
+        const canAdd = chars.length < (p.maxCharacters || 3);
+        const lockNote = p.locked === 'pending' ? 'Анкета этого персонажа на рассмотрении — его телефон откроется после одобрения.'
+          : p.locked === 'rejected' ? 'Анкета этого персонажа отклонена — исправьте её в USA.gov.' : '';
         return `<div class="acc-head">
             <div class="acc-av">${avatarHtml(96)}</div>
             <div class="acc-name">${esc(charName() || 'Нет персонажа')}</div>
-            <div class="acc-mail">${esc(p.email || 'Адрес Cotphone ID не задан')}</div>
+            <div class="acc-mail">${esc(p.locked ? 'Телефон заблокирован' : (p.email || 'Адрес Cotphone ID не задан'))}</div>
           </div>
-          ${chars.length ? `<div class="group-title">Персонаж</div><div class="group noicons">${charRows}</div>
-            <div class="group-foot">Имя и фото берутся из одобренной анкеты в USA.gov.</div>`
+          ${chars.length ? `<div class="group-title">Персонажи · ${chars.length} из ${p.maxCharacters || 3}</div>
+            <div class="group noicons">${charRows}${canAdd ? row({ act: 'opengov', label: 'Добавить персонажа' }) : ''}</div>
+            <div class="group-foot">${lockNote || 'У каждого персонажа свой телефон: рабочий стол, обои, кошелёк, Telegram, Instagram и уведомления. Нажмите на персонажа, чтобы переключиться.'}</div>`
           : `<div class="group noicons" style="margin-top:10px">${row({ act: 'opengov', label: 'Создать персонажа в USA.gov' })}</div>
             <div class="group-foot">Когда анкета будет одобрена, её ФИО и фото появятся здесь и в профиле.</div>`}
-          <div class="group-title">Почта Cotphone ID</div>
+          ${p.locked ? '' : `<div class="group-title">Почта Cotphone ID</div>
           <div class="group"><div class="email-row">
             <input id="emailLocal" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="30"
               value="${esc(p.emailLocal || '')}" placeholder="${esc(suggestEmail() || 'name')}"><span class="email-dom">@${esc(p.emailDomain)}</span>
           </div></div>
           <div class="group-foot" id="emailMsg">Латиница, цифры, точка и «_», от 3 до 30 символов.</div>
-          <div class="btn" data-act="saveemail">Сохранить почту</div>
+          <div class="btn" data-act="saveemail">Сохранить почту</div>`}
           <div class="group-title">Аккаунт</div>
           <div class="group noicons">
-            ${row({ static: true, label: 'Баланс', value: '$' + Number(p.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}
+            ${row({ static: true, label: 'Баланс персонажа', value: '$' + Number(p.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}
             ${row({ static: true, label: 'Telegram', value: p.tgUsername ? '@' + p.tgUsername : (p.tgName || '—') })}
             ${p.activeCharacter && p.activeCharacter.passportNumber ? row({ static: true, label: 'Паспорт', value: '#' + p.activeCharacter.passportNumber }) : ''}
           </div>`;
@@ -417,7 +425,13 @@
         break;
       case 'setaction': update({ actionButton: v }); break;
       case 'notifsound': update({ notifSound: !s.notifSound }); break;
-      case 'char': patchProfile({ activeCharacterId: Number(v) }).catch(() => {}); break;
+      case 'char': {
+        // Смена персонажа перезапускает весь телефон (свой стол, соцсети, кошелёк)
+        const pc = window.parent && window.parent.PhoneCharacters;
+        if (pc) pc.switchTo(Number(v)).catch(() => {});
+        else patchProfile({ activeCharacterId: Number(v) }).catch(() => {});
+        break;
+      }
       case 'opengov': try { window.parent.postMessage({ type: 'open-app', app: 'gov' }, window.location.origin); } catch (er) { /* noop */ } break;
       case 'saveemail': {
         const inp = document.getElementById('emailLocal');
