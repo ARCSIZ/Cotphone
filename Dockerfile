@@ -9,13 +9,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
+# Без этого middleware/auth.js раньше считал окружение "не production" и мог
+# стартовать без JWT_SECRET. Теперь сервер в любом случае требует JWT_SECRET,
+# а NODE_ENV=production дополнительно ставит express в боевой режим.
+ENV NODE_ENV=production
+
 COPY package*.json ./
 RUN npm install --omit=dev
 
 COPY . .
 
-# Back4app Containers ожидает, что сервис слушает порт из переменной PORT,
-# которую платформа сама прокидывает в контейнер во время рантайма.
+# Сервис слушает порт из переменной PORT (по умолчанию 3000 — как в fly.toml).
 EXPOSE 3000
 
 CMD ["node", "src/server.js"]
