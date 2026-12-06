@@ -98,6 +98,7 @@ app.use('/api/treasury', require('./routes/treasury'));
 app.use('/api/darknet', require('./routes/darknet'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/server', require('./routes/serverApi'));
+app.use('/api/phone', require('./routes/phone'));
 
 // ── 404 для неизвестных API-роутов ─────────────────────────────
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));

@@ -247,7 +247,7 @@ router.post('/pay', requireServerKey, async (req, res) => {
             `Вам пришло <b>$${amount.toFixed(2)}</b>\n` +
             `От игрока: <code>${escapeHtml(senderApp.roblox_nick || senderApp.full_name)}</code>` +
             `\n\nОткройте кошелёк, чтобы увидеть новый баланс.`;
-          await sendTelegramMessage(r.tg_id, text);
+          await sendTelegramMessage(r.tg_id, text, { category: 'money', app: 'wallet' });
         }
       } catch (e) {
         console.error('[serverApi/pay] notification error:', e.message);

@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const { requireAuth } = require('../middleware/auth');
 const { query } = require('../db/pool');
+const { deliver } = require('../phoneNotify');
 
 const router = express.Router();
 
@@ -515,6 +516,51 @@ router.post('/posts/:id/view', requireAuth, async (req, res) => {
 });
 
 /** POST /api/instagram/posts/:id/like — поставить/снять лайк (toggle) */
+/**
+ * Уведомление автору поста о лайке/комментарии (телефон + бот).
+ * Себе не шлём; лайк от того же человека на тот же пост — не чаще раза в 6 часов,
+ * чтобы «лайк-снял-лайк» не спамил.
+ */
+async function notifyPostOwner(postId, fromUserId, kind, commentText) {
+  try {
+    const { rows } = await query(
+      `SELECT p.user_id AS owner_id, pr.display_name, pr.handle
+       FROM insta_posts p
+       LEFT JOIN insta_profiles pr ON pr.user_id = $2
+       WHERE p.id = $1`,
+      [postId, fromUserId]
+    );
+    const r = rows[0];
+    if (!r || r.owner_id === fromUserId) return;
+    if (kind === 'like') {
+      const dup = await query(
+        `SELECT 1 FROM phone_notifications
+         WHERE user_id = $1 AND app = 'instagram' AND data->>'kind' = 'like'
+           AND data->>'postId' = $2 AND data->>'fromUserId' = $3
+           AND created_at > now() - interval '6 hours' LIMIT 1`,
+        [r.owner_id, String(postId), String(fromUserId)]
+      );
+      if (dup.rows.length) return;
+    }
+    const who = r.display_name || (r.handle ? '@' + r.handle : 'Кто-то');
+    const safe = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const isLike = kind === 'like';
+    await deliver({
+      userId: r.owner_id,
+      category: 'instagram',
+      app: 'instagram',
+      title: 'Instagram',
+      body: isLike ? `${who} нравится ваша публикация` : `${who} прокомментировал(а): ${String(commentText || '').slice(0, 150)}`,
+      data: { kind, postId: String(postId), fromUserId: String(fromUserId) },
+      botText: isLike
+        ? `<b>Instagram</b>\n\n${safe(who)} нравится ваша публикация.`
+        : `<b>Instagram</b>\n\n${safe(who)} прокомментировал(а) вашу публикацию:\n<i>${safe(String(commentText || '').slice(0, 300))}</i>`,
+    });
+  } catch (e) {
+    console.error('[instagram] notifyPostOwner failed:', e.message);
+  }
+}
+
 router.post('/posts/:id/like', requireAuth, async (req, res) => {
   const postId = parseInt(req.params.id, 10);
   if (!postId) return res.status(400).json({ error: 'invalid_post_id' });
@@ -542,6 +588,7 @@ router.post('/posts/:id/like', requireAuth, async (req, res) => {
     }
 
     const { rows } = await query('SELECT count(*) AS n FROM insta_likes WHERE post_id = $1', [postId]);
+    if (isLiked && liked.rows.length === 0) setImmediate(() => notifyPostOwner(postId, req.user.uid, 'like'));
     return res.json({ liked: isLiked, likeCount: rows[0].n });
   } catch (e) {
     console.error('[instagram/like] error:', e);
@@ -599,6 +646,7 @@ router.post('/posts/:id/comments', requireAuth, async (req, res) => {
     comment.handle = profile.handle;
     comment.display_name = profile.display_name;
     comment.avatar_url = profile.avatar_url;
+    setImmediate(() => notifyPostOwner(postId, req.user.uid, 'comment', text));
     return res.status(201).json({ comment });
   } catch (e) {
     console.error('[instagram/comments POST] error:', e);

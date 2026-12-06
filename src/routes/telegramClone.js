@@ -393,25 +393,29 @@ router.post('/chats/:chatId/messages', requireAuth, async (req, res) => {
     if (recipientId !== SYSTEM_USER_ID) {
       setImmediate(async () => {
         try {
+          // Телефон получает уведомление всегда; флаг notify_telegram_dm
+          // ограничивает только дубль в бота (раньше без строки настроек не было ничего).
           const notifRes = await query(
-            `SELECT ns.notify_telegram_dm, u.tg_id
-             FROM user_notification_settings ns
-             JOIN users u ON u.id = ns.user_id
-             WHERE ns.user_id = $1`,
+            `SELECT u.tg_id, ns.notify_telegram_dm
+             FROM users u LEFT JOIN user_notification_settings ns ON ns.user_id = u.id
+             WHERE u.id = $1`,
             [recipientId]
           );
-          if (notifRes.rows.length > 0 && notifRes.rows[0].notify_telegram_dm && notifRes.rows[0].tg_id) {
+          const nr = notifRes.rows[0];
+          if (nr && nr.tg_id) {
             const senderRes = await query(
               'SELECT display_name, handle FROM tg_profiles WHERE user_id = $1',
               [req.user.uid]
             );
             const s = senderRes.rows[0] || {};
             await notifyTelegramDm({
-              recipientTgId: notifRes.rows[0].tg_id,
+              recipientTgId: nr.tg_id,
               senderDisplayName: s.display_name || s.handle || 'Пользователь',
               senderHandle: s.handle || '',
               messageText: text || '',
               hasPhoto: !!photoUrl,
+              chatId,
+              botAllowed: nr.notify_telegram_dm !== false,
             });
           }
         } catch (e) {

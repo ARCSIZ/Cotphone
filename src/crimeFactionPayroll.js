@@ -34,7 +34,7 @@ async function creditUserWallet(client, userId, amount, note) {
 
 async function notifyUser(tgId, text) {
   if (!tgId) return;
-  await sendTelegramMessage(tgId, text);
+  await sendTelegramMessage(tgId, text, { category: 'money', app: 'wallet' });
 }
 
 /** Выплаты по одной банде: сначала долги, потом созревшие доли. */

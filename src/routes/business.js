@@ -113,7 +113,7 @@ router.post('/', async (req, res) => {
         `💼 <b>Заявка на бизнес отправлена</b>\n\n` +
         `Бизнес «${escapeHtml(name)}» отправлен на рассмотрение администрации. ` +
         `О результате сообщим отдельно.`
-      ).catch(() => {});
+      , { category: 'admin', app: 'business' }).catch(() => {});
     }
     return res.status(201).json({ business: rows[0] });
   } catch (e) {
@@ -414,7 +414,7 @@ router.post('/:id(\\d+)/invite', async (req, res) => {
           `📨 <b>Приглашение в бизнес</b>\n\n` +
           `Бизнес «${escapeHtml(bizRes.rows[0].name)}» зовёт вас в команду.\n` +
           `Откройте Business, чтобы принять или отклонить приглашение.`
-        ).catch(() => {});
+        , { category: 'admin', app: 'business' }).catch(() => {});
       }
       return res.status(201).json({ ok: true, inviteId: rows[0].id });
     } catch (e) {

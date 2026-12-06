@@ -10,38 +10,19 @@
  * иначе Telegram вернёт ошибку 403 "Forbidden: bot can't initiate conversation".
  */
 
-const BOT_TOKEN = process.env.BOT_TOKEN;
-const API_URL = BOT_TOKEN ? `https://api.telegram.org/bot${BOT_TOKEN}` : null;
+const { deliver } = require('./phoneNotify');
 
 /**
- * Отправить сообщение через бота в личку пользователя.
+ * Уведомление игроку: на телефон (история + баннер) и в личку бота.
+ * Раньше функция только слала сообщение ботом — теперь каждое такое событие
+ * попадает и на телефон, а бот учитывает настройки игрока (категории, без звука).
+ *
  * @param {number|string} tgId — настоящий Telegram user ID
- * @param {string} text — текст сообщения (поддерживает HTML-разметку)
+ * @param {string} text — HTML-текст для бота (заголовок для телефона берётся из первой строки)
+ * @param {object} [meta] — { category, app, title, body, data, botAllowed }
  */
-async function sendTelegramMessage(tgId, text) {
-  if (!API_URL) {
-    console.warn('[notifications] BOT_TOKEN not set — skipping TG message');
-    return;
-  }
-  try {
-    const res = await fetch(`${API_URL}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: tgId,
-        text,
-        parse_mode: 'HTML',
-      }),
-    });
-    const data = await res.json();
-    if (!data.ok) {
-      // 403 = пользователь не писал боту, 400 = невалидный chat_id
-      // Не кидаем ошибку — просто логируем, чтобы не ломать основную операцию
-      console.warn(`[notifications] sendMessage failed for tg_id=${tgId}:`, data.description);
-    }
-  } catch (e) {
-    console.error('[notifications] fetch error:', e.message);
-  }
+async function sendTelegramMessage(tgId, text, meta = {}) {
+  await deliver(Object.assign({ category: 'system', app: 'system' }, meta, { tgId, botText: text }));
 }
 
 /**
@@ -54,7 +35,7 @@ async function sendTelegramMessage(tgId, text) {
  * @param {number} opts.amount — сумма перевода (USD)
  * @param {string} [opts.note] — заметка к переводу
  */
-async function notifyTransferIn({ recipientTgId, recipientHandle, senderDisplayName, senderHandle, amount, note }) {
+async function notifyTransferIn({ recipientTgId, recipientHandle, senderDisplayName, senderHandle, amount, note, botAllowed = true }) {
   const noteText = note ? `\n💬 <i>${escapeHtml(note)}</i>` : '';
   const text =
     `💰 <b>Входящий перевод</b>\n` +
@@ -65,7 +46,11 @@ async function notifyTransferIn({ recipientTgId, recipientHandle, senderDisplayN
     `\n\n` +
     `Откройте кошелёк, чтобы увидеть новый баланс.`;
 
-  await sendTelegramMessage(recipientTgId, text);
+  await sendTelegramMessage(recipientTgId, text, {
+    category: 'money', app: 'wallet', botAllowed,
+    title: 'Входящий перевод',
+    body: `+$${amount.toFixed(2)} от ${senderDisplayName}` + (note ? ` · ${note}` : ''),
+  });
 }
 
 /**
@@ -89,7 +74,11 @@ async function notifyPriceAlert({ tgId, symbol, changePercent, currentPrice, pre
     `\n` +
     `<i>Откройте кошелёк, чтобы проверить ваш портфель.</i>`;
 
-  await sendTelegramMessage(tgId, text);
+  await sendTelegramMessage(tgId, text, {
+    category: 'money', app: 'wallet',
+    title: `${symbol}: ${sign}${changePercent.toFixed(2)}%`,
+    body: `Курс $${formatPrice(previousPrice)} → $${formatPrice(currentPrice)}`,
+  });
 }
 
 /**
@@ -101,7 +90,7 @@ async function notifyPriceAlert({ tgId, symbol, changePercent, currentPrice, pre
  * @param {string} opts.messageText — текст сообщения (уже обрезанный/санитизированный)
  * @param {boolean} [opts.hasPhoto] — сообщение с фото (текста может не быть)
  */
-async function notifyTelegramDm({ recipientTgId, senderDisplayName, senderHandle, messageText, hasPhoto }) {
+async function notifyTelegramDm({ recipientTgId, senderDisplayName, senderHandle, messageText, hasPhoto, chatId, botAllowed = true }) {
   const preview = messageText
     ? (messageText.length > 200 ? escapeHtml(messageText.slice(0, 200)) + '…' : escapeHtml(messageText))
     : (hasPhoto ? '📷 Фото' : '');
@@ -114,7 +103,12 @@ async function notifyTelegramDm({ recipientTgId, senderDisplayName, senderHandle
     `\n\n` +
     `Откройте Telegram в приложении, чтобы ответить.`;
 
-  await sendTelegramMessage(recipientTgId, text);
+  await sendTelegramMessage(recipientTgId, text, {
+    category: 'messages', app: 'telegram', botAllowed,
+    title: senderDisplayName,
+    body: messageText ? messageText.slice(0, 200) : (hasPhoto ? 'Фотография' : 'Новое сообщение'),
+    data: chatId ? { chatId } : null,
+  });
 }
 
 /** Форматировать цену: большие числа без лишних знаков, маленькие — с точностью */

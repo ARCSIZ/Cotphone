@@ -247,10 +247,10 @@ router.patch('/applications/:caseNumber', async (req, res) => {
           const passportLabel = app.passport_number ? `паспорт #${app.passport_number}` : `ID персонажа ${escapeHtmlNotif(app.case_number)}`;
           if (status === 'approved') {
             await sendTelegramMessage(target.tg_id,
-              `✅ <b>Анкета одобрена</b>\n\nПерсонаж «${escapeHtmlNotif(app.full_name)}» (${passportLabel}) прошёл проверку.`);
+              `✅ <b>Анкета одобрена</b>\n\nПерсонаж «${escapeHtmlNotif(app.full_name)}» (${passportLabel}) прошёл проверку.`, { category: 'admin', app: 'gov' });
           } else if (status === 'rejected') {
             await sendTelegramMessage(target.tg_id,
-              `❌ <b>Анкета отклонена</b>\n\nПерсонаж «${escapeHtmlNotif(app.full_name)}» (${passportLabel}) не прошёл проверку.\n📝 Причина: ${escapeHtmlNotif(reason)}\n\nВы можете исправить анкету и подать её заново.`);
+              `❌ <b>Анкета отклонена</b>\n\nПерсонаж «${escapeHtmlNotif(app.full_name)}» (${passportLabel}) не прошёл проверку.\n📝 Причина: ${escapeHtmlNotif(reason)}\n\nВы можете исправить анкету и подать её заново.`, { category: 'admin', app: 'gov' });
           }
         }
       } catch (notifyErr) {
@@ -426,7 +426,7 @@ router.patch('/factions/:id', async (req, res) => {
         if (owner?.tg_id) {
           const safeName = String(faction.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
           require('../notifications').sendTelegramMessage(owner.tg_id,
-            `✅ <b>Фракция одобрена</b>\n\nВаша фракция «${safeName}» прошла рассмотрение и открыта.\nУправление — в разделе «Фракции».`).catch(() => {});
+            `✅ <b>Фракция одобрена</b>\n\nВаша фракция «${safeName}» прошла рассмотрение и открыта.\nУправление — в разделе «Фракции».`, { category: 'admin', app: 'gov' }).catch(() => {});
         }
       } catch (notifyErr) { console.error('[admin/factions PATCH] notify failed:', notifyErr); }
 
@@ -449,7 +449,7 @@ router.patch('/factions/:id', async (req, res) => {
         if (owner?.tg_id) {
           const safeName = String(faction.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
           sendTelegramMessage(owner.tg_id,
-            `❌ <b>Заявка на фракцию отклонена</b>\n\nФракция «${safeName}» не прошла рассмотрение.\n📝 Причина: ${escapeHtmlNotif(reason)}\n\nВы можете подать заявку заново.`).catch(() => {});
+            `❌ <b>Заявка на фракцию отклонена</b>\n\nФракция «${safeName}» не прошла рассмотрение.\n📝 Причина: ${escapeHtmlNotif(reason)}\n\nВы можете подать заявку заново.`, { category: 'admin', app: 'gov' }).catch(() => {});
         }
       } catch (notifyErr) { console.error('[admin/factions PATCH] notify failed:', notifyErr); }
     } else {
@@ -595,7 +595,7 @@ router.patch('/crime-factions/:id', async (req, res) => {
         if (owner?.tg_id) {
           const safeName = String(faction.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
           sendTelegramMessage(owner.tg_id,
-            `✅ <b>Банда одобрена</b>\n\nВаша банда «${safeName}» прошла рассмотрение и открыта.\nУправление — в даркнете, раздел «Фракции».`).catch(() => {});
+            `✅ <b>Банда одобрена</b>\n\nВаша банда «${safeName}» прошла рассмотрение и открыта.\nУправление — в даркнете, раздел «Фракции».`, { category: 'admin', app: 'darknet' }).catch(() => {});
         }
       } catch (notifyErr) { console.error('[admin/crime-factions PATCH] notify failed:', notifyErr); }
 
@@ -615,7 +615,7 @@ router.patch('/crime-factions/:id', async (req, res) => {
         if (owner?.tg_id) {
           const safeName = String(faction.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
           sendTelegramMessage(owner.tg_id,
-            `❌ <b>Заявка на банду отклонена</b>\n\nБанда «${safeName}» не прошла рассмотрение.\n📝 Причина: ${escapeHtmlNotif(reason)}\n\nВы можете подать заявку заново.`).catch(() => {});
+            `❌ <b>Заявка на банду отклонена</b>\n\nБанда «${safeName}» не прошла рассмотрение.\n📝 Причина: ${escapeHtmlNotif(reason)}\n\nВы можете подать заявку заново.`, { category: 'admin', app: 'darknet' }).catch(() => {});
         }
       } catch (notifyErr) { console.error('[admin/crime-factions PATCH] notify failed:', notifyErr); }
     } else {
@@ -762,7 +762,7 @@ router.patch('/business/:id', async (req, res) => {
         if (owner?.tg_id) {
           const safeName = String(business.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
           sendTelegramMessage(owner.tg_id,
-            `✅ <b>Бизнес одобрен</b>\n\nВаш бизнес «${safeName}» прошёл рассмотрение и открыт.\nУправление — в приложении Business.`).catch(() => {});
+            `✅ <b>Бизнес одобрен</b>\n\nВаш бизнес «${safeName}» прошёл рассмотрение и открыт.\nУправление — в приложении Business.`, { category: 'admin', app: 'business' }).catch(() => {});
         }
       } catch (notifyErr) { console.error('[admin/business PATCH] notify failed:', notifyErr); }
 
@@ -787,7 +787,7 @@ router.patch('/business/:id', async (req, res) => {
         if (owner?.tg_id) {
           const safeName = String(business.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
           sendTelegramMessage(owner.tg_id,
-            `❌ <b>Заявка на бизнес отклонена</b>\n\nБизнес «${safeName}» не прошёл рассмотрение.\n📝 Причина: ${escapeHtmlNotif(reason)}\n\nВы можете подать заявку заново.`).catch(() => {});
+            `❌ <b>Заявка на бизнес отклонена</b>\n\nБизнес «${safeName}» не прошёл рассмотрение.\n📝 Причина: ${escapeHtmlNotif(reason)}\n\nВы можете подать заявку заново.`, { category: 'admin', app: 'business' }).catch(() => {});
         }
       } catch (notifyErr) { console.error('[admin/business PATCH] notify failed:', notifyErr); }
     } else {
@@ -923,10 +923,10 @@ router.patch('/licenses/:id', async (req, res) => {
         const charLabelHtml = escapeHtmlNotif(charLabel);
         if (status === 'approved') {
           await sendTelegramMessage(target.tg_id,
-            `✅ <b>Лицензия одобрена</b>\n\nЛицензия ${typeLabel} для персонажа «${charLabelHtml}» одобрена.`);
+            `✅ <b>Лицензия одобрена</b>\n\nЛицензия ${typeLabel} для персонажа «${charLabelHtml}» одобрена.`, { category: 'admin', app: 'gov' });
         } else {
           await sendTelegramMessage(target.tg_id,
-            `❌ <b>Лицензия отклонена</b>\n\nЗаявка на лицензию ${typeLabel} для персонажа «${charLabelHtml}» отклонена.\n📝 Причина: ${escapeHtmlNotif(reason)}\n\nВы можете подать заявку заново.`);
+            `❌ <b>Лицензия отклонена</b>\n\nЗаявка на лицензию ${typeLabel} для персонажа «${charLabelHtml}» отклонена.\n📝 Причина: ${escapeHtmlNotif(reason)}\n\nВы можете подать заявку заново.`, { category: 'admin', app: 'gov' });
         }
       } catch (notifyErr) {
         console.error('[admin/licenses PATCH] notify failed:', notifyErr);
@@ -1480,7 +1480,7 @@ router.post('/broadcast', async (req, res) => {
     let sent = 0;
     for (let i = 0; i < targets.length; i += BATCH_SIZE) {
       const batch = targets.slice(i, i + BATCH_SIZE);
-      await Promise.all(batch.map(t => sendTelegramMessage(t.tg_id, safeText).catch(() => {})));
+      await Promise.all(batch.map(t => sendTelegramMessage(t.tg_id, safeText, { category: 'system', app: 'system' }).catch(() => {})));
       sent += batch.length;
       if (i + BATCH_SIZE < targets.length) await new Promise(r => setTimeout(r, 1000));
     }

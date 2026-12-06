@@ -805,3 +805,31 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_gov_licenses_active_unique
   ON gov_licenses(character_id, license_type)
   WHERE status IN ('pending', 'approved');
 
+
+-- ═══════════════════════════════════════════════════════════════
+-- Телефон: уведомления (баннеры, экран блокировки, центр уведомлений)
+-- Пишутся единым модулем src/phoneNotify.js — он же дублирует их в бота.
+-- ═══════════════════════════════════════════════════════════════
+CREATE TABLE IF NOT EXISTS phone_notifications (
+  id          BIGSERIAL PRIMARY KEY,
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  app         TEXT NOT NULL,              -- wallet | telegram | gov | instagram | business | darknet | system ...
+  category    TEXT NOT NULL,              -- messages | money | admin | instagram | system
+  title       TEXT NOT NULL,
+  body        TEXT,
+  data        JSONB,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  read_at     TIMESTAMPTZ,
+  cleared_at  TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_phone_notifications_user ON phone_notifications(user_id, id DESC);
+
+-- Cotphone ID: активный персонаж, адрес почты, настройки дублирования в бота
+CREATE TABLE IF NOT EXISTS cotphone_accounts (
+  user_id                BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  active_application_id  BIGINT REFERENCES gov_applications(id) ON DELETE SET NULL,
+  email_local            TEXT UNIQUE,            -- часть до @icloud.rp
+  bot_prefs              JSONB NOT NULL DEFAULT '{}'::jsonb,  -- { messages:bool, money:bool, admin:bool, instagram:bool, system:bool }
+  bot_silent             BOOLEAN NOT NULL DEFAULT false,      -- присылать в бота без звука
+  updated_at             TIMESTAMPTZ NOT NULL DEFAULT now()
+);

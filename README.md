@@ -209,6 +209,24 @@ window.parent.postMessage({ type: 'island-activity', activity: null }, location.
 На главном экране то же доступно напрямую: `Island.notify({...})`, `Island.setActivity({...})`.
 Громкость (0–1) приходит в приложения сообщением `{ type: 'phone-volume', volume }`.
 
+## Уведомления телефона и бот
+
+Все события игрока (переводы, зарплаты, сообщения в Telegram-клоне, решения по анкетам/фракциям/бандам/бизнесам/лицензиям,
+приглашения, лайки и комментарии Instagram, объявления администрации) идут через `src/phoneNotify.js`:
+запись в `phone_notifications` → мгновенно на телефон по WebSocket → дубль в Telegram-бота, если игрок не выключил
+категорию в «Настройки → Уведомления» (там же режим «без звука» для бота).
+
+Чтобы добавить новое уведомление на сервере:
+
+```js
+const { deliver } = require('./phoneNotify');
+await deliver({ userId, category: 'money', app: 'wallet', title: 'Зарплата', body: '+$500', botText: '<b>Зарплата</b>\n\n+$500' });
+// категории: messages | money | admin | instagram | system; app — какое приложение откроется по тапу
+```
+
+API телефона (`/api/phone`, нужен Bearer-токен): `GET /notifications`, `POST /notifications/read`, `POST /notifications/clear`,
+`GET/PATCH /profile` (Cotphone ID: активный персонаж, почта `@icloud.rp`, настройки бота).
+
 ## Локальный запуск
 
 ```bash
