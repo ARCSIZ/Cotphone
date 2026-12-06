@@ -87,6 +87,7 @@ function hub() {
  * @param {string} [n.botText]  HTML-текст для бота; без него в бота ничего не уходит
  * @param {boolean} [n.botAllowed=true] дополнительный запрет бота со стороны вызывающего
  * @param {boolean} [n.phone=true] записывать ли на телефон
+ * @param {string} [n.group] ключ группы: непрочитанное уведомление этой группы обновляется, а не дублируется
  */
 async function deliver(n) {
   try {
@@ -102,7 +103,28 @@ async function deliver(n) {
     const body = clean(n.body != null ? n.body : derived.body).slice(0, 400);
 
     let notification = null;
-    if (n.phone !== false) {
+    if (n.phone !== false && n.group) {
+      // Группировка (например, все сообщения одного чата): обновляем непрочитанное
+      // уведомление этой группы вместо новой карточки на каждое сообщение.
+      const { rows } = await query(
+        `UPDATE phone_notifications
+         SET title = $3, body = $4, created_at = now(),
+             data = jsonb_set(COALESCE(data, '{}'::jsonb), '{count}', to_jsonb(COALESCE((data->>'count')::int, 1) + 1))
+         WHERE id = (
+           SELECT id FROM phone_notifications
+           WHERE user_id = $1 AND data->>'group' = $2 AND read_at IS NULL AND cleared_at IS NULL
+             AND created_at > now() - interval '12 hours'
+           ORDER BY id DESC LIMIT 1)
+         RETURNING id, app, category, title, body, data, created_at, read_at`,
+        [user.id, n.group, title, body || null]
+      );
+      if (rows[0]) {
+        notification = rows[0];
+        try { hub().sendTo(user.id, { type: 'phone-notification', notification }); } catch (e) { /* ws не поднят */ }
+      }
+    }
+    if (n.phone !== false && !notification) {
+      if (n.group) n.data = Object.assign({}, n.data || {}, { group: n.group, count: 1 });
       const { rows } = await query(
         `INSERT INTO phone_notifications (user_id, app, category, title, body, data)
          VALUES ($1, $2, $3, $4, $5, $6)

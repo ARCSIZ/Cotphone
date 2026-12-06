@@ -263,8 +263,10 @@
     ccSheet.style.opacity = String(Math.min(1, p * 1.4));
     ccSheet.style.transform = `translateY(${(-40 * (1 - p)).toFixed(1)}px) scale(${(0.94 + 0.06 * p).toFixed(3)})`;
   }
-  function openNC() { prepNC(); nc.classList.add('open'); setNC(1, true); }
-  function openCC() { renderCC(); cc.classList.add('open'); setCC(1, true); }
+  // Баннер не должен висеть поверх открытой шторки
+  function hideBanners() { document.querySelectorAll('#bannerHost .banner').forEach((b) => b.remove()); }
+  function openNC() { hideBanners(); prepNC(); nc.classList.add('open'); setNC(1, true); }
+  function openCC() { hideBanners(); renderCC(); cc.classList.add('open'); setCC(1, true); }
   function closeShades() {
     if (nc.classList.contains('open') || nc.classList.contains('dragging')) { nc.classList.remove('open', 'dragging'); setNC(0, true); }
     if (cc.classList.contains('open') || cc.classList.contains('dragging')) { cc.classList.remove('open', 'dragging'); setCC(0, true); }
@@ -277,6 +279,7 @@
       active = true; sy = e.clientY; st = performance.now();
       try { zone.setPointerCapture(e.pointerId); } catch (er) { /* noop */ }
       closeShades();
+      hideBanners();
       if (which === 'nc') { prepNC(); nc.classList.add('dragging'); } else { renderCC(); cc.classList.add('dragging'); }
     });
     zone.addEventListener('pointermove', (e) => {

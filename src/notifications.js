@@ -108,6 +108,7 @@ async function notifyTelegramDm({ recipientTgId, senderDisplayName, senderHandle
     title: senderDisplayName,
     body: messageText ? messageText.slice(0, 200) : (hasPhoto ? 'Фотография' : 'Новое сообщение'),
     data: chatId ? { chatId } : null,
+    group: chatId ? `chat:${chatId}` : undefined,
   });
 }
 

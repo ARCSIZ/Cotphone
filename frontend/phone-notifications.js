@@ -41,6 +41,11 @@
     renderAll();
     api('/api/phone/notifications/read', { method: 'POST', body: JSON.stringify(app ? { app } : {}) }).catch(() => {});
   }
+  function markReadIds(ids) {
+    list.forEach((n) => { if (ids.includes(n.id)) n.read_at = new Date().toISOString(); });
+    renderAll();
+    api('/api/phone/notifications/read', { method: 'POST', body: JSON.stringify({ ids }) }).catch(() => {});
+  }
   function clearOne(id) {
     list = list.filter((n) => n.id !== id);
     renderAll();
@@ -64,7 +69,8 @@
     try {
       ws = new WebSocket(PS.API_BASE.replace(/^http/, 'ws') + '/ws');
     } catch (e) { return scheduleWS(); }
-    ws.onopen = () => { wsDelay = 2000; ws.send(JSON.stringify({ type: 'auth', token })); };
+    // client:'phone' — сервер не считает это соединение «в сети» в Telegram-клоне
+    ws.onopen = () => { wsDelay = 2000; ws.send(JSON.stringify({ type: 'auth', token, client: 'phone' })); };
     ws.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
       if (m.type === 'phone-notification' && m.notification) incoming(norm(m.notification));
@@ -121,7 +127,9 @@
   }
   function cardHtml(n, extraClass) {
     // Для сообщений заголовок — имя собеседника; для остальных показываем и приложение
-    const title = n.category === 'messages' ? n.title : (n.title || appName(n.app));
+    let title = n.category === 'messages' ? n.title : (n.title || appName(n.app));
+    const cnt = n.data && Number(n.data.count);
+    if (cnt > 1) title += ' (' + cnt + ')';
     return `<div class="ncard glass ${n.read_at ? '' : 'unread'} ${extraClass || ''}" data-nid="${n.id}">
       ${appIconHtml(n.app)}
       <div class="ncard-txt">
@@ -163,13 +171,20 @@
     if (!c) return null;
     return c.id === 'appContainer' ? 'wallet' : c.id.replace('Container', '');
   }
+  let tgActiveChat = null; // какой чат сейчас открыт в Telegram-клоне
+  window.addEventListener('message', (e) => {
+    if (e.origin === window.location.origin && e.data && e.data.type === 'tg-active-chat') tgActiveChat = e.data.chatId != null ? String(e.data.chatId) : null;
+  });
   function incoming(n) {
-    if (list.some((x) => x.id === n.id)) return;
+    // Сгруппированное уведомление (тот же id) — обновить и поднять наверх
+    list = list.filter((x) => x.id !== n.id);
     list.unshift(n);
     const s = UI() ? UI().settings : PS.load();
     const locked = window.PhoneLock ? window.PhoneLock.isLocked() : true;
-    const inThatApp = !locked && openAppId() === n.app;
-    if (inThatApp) { markRead(n.app); return; }
+    // Баннер не нужен, только если открыт именно тот чат (или то же приложение для не-чатов)
+    const chatId = n.data && n.data.chatId != null ? String(n.data.chatId) : null;
+    const inThatApp = !locked && openAppId() === n.app && (!chatId || chatId === tgActiveChat);
+    if (inThatApp) { markReadIds([n.id]); return; }
     renderAll();
     if (s.cc.focus) return; // «Не беспокоить»: молча в центр уведомлений
     playChime();
