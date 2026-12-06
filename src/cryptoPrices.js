@@ -44,8 +44,30 @@ const SYMBOL_TO_ID = {
   SOL: 'solana', BNB: 'binancecoin', DOGE: 'dogecoin', ADA: 'cardano', TON: 'the-open-network',
 };
 
-const WS_URL = 'wss://stream.binance.com:9443/stream?streams=' +
+// Публичные рыночные данные Binance. Основной api/stream.binance.com отвечает
+// 451 «restricted location» на запросы из США (а сервер на Fly стоит в iad,
+// Вирджиния), поэтому курсы залипали на FALLBACK_PRICES. Домены
+// *.binance.vision — официальные «market data only» зеркала без гео-блокировки.
+const WS_BASE = process.env.BINANCE_WS_BASE || 'wss://data-stream.binance.vision:443';
+const REST_BASES = (process.env.BINANCE_REST_BASES || 'https://data-api.binance.vision,https://api.binance.com').split(',').map((x) => x.trim()).filter(Boolean);
+let restBaseIdx = 0;
+const WS_URL = WS_BASE + '/stream?streams=' +
   Object.values(SYMBOL_TO_BINANCE).map((s) => s + '@ticker').join('/');
+
+/** GET к первому доступному REST-адресу Binance (запоминаем рабочий). */
+async function binanceGet(pathAndQuery) {
+  let lastErr = null;
+  for (let i = 0; i < REST_BASES.length; i++) {
+    const idx = (restBaseIdx + i) % REST_BASES.length;
+    try {
+      const res = await fetch(REST_BASES[idx] + pathAndQuery, { headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error('binance_rest_status_' + res.status);
+      restBaseIdx = idx;
+      return await res.json();
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('binance_rest_unavailable');
+}
 
 const REST_FALLBACK_INTERVAL_MS = 2000;
 const WS_RECONNECT_DELAY_MS = 3000;
@@ -171,11 +193,7 @@ async function restFallbackTick() {
   try {
     const symbols = Object.keys(SYMBOL_TO_BINANCE);
     const binanceSymbols = symbols.map((s) => SYMBOL_TO_BINANCE[s].toUpperCase());
-    const url = 'https://api.binance.com/api/v3/ticker/24hr?symbols=' +
-      encodeURIComponent(JSON.stringify(binanceSymbols));
-    const res = await fetch(url, { headers: { Accept: 'application/json' } });
-    if (!res.ok) throw new Error('binance_rest_status_' + res.status);
-    const data = await res.json(); // [{symbol:'BTCUSDT', lastPrice:'...', priceChangePercent:'...'}, ...]
+    const data = await binanceGet('/api/v3/ticker/24hr?symbols=' + encodeURIComponent(JSON.stringify(binanceSymbols))); // [{symbol:'BTCUSDT', lastPrice:'...', priceChangePercent:'...'}, ...]
     const bySymbol = Object.fromEntries(data.map((d) => [d.symbol, d]));
     const wasReal = symbolsWithRealTicks();
     const prevPrices = snapshotPrices();
