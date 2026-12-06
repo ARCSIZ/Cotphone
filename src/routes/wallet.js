@@ -19,6 +19,24 @@ function normalizeHandle(h) {
   return (h || '').trim().replace(/^@/, '').toLowerCase();
 }
 
+// Округление ВНИЗ (в пользу системы) для всего, что начисляется игроку при
+// покупке/продаже/обмене. Раньше использовалось обычное Math.round — в паре с
+// тем, что usd_balance хранится в NUMERIC(18,2) (а значит Postgres сам
+// округляет списание вроде 0.004$ до 0.00), это давало бесконечный "печатный
+// станок": купить крипту на 0.004$ (списано 0, начислено >0), продать кусок
+// на 0.005$ (округлилось вверх до 0.01$). Теперь: списываемая сумма в USD
+// всегда округляется до центов ДО операции, а начисляемая — только вниз.
+// +1e-9 гасит погрешность IEEE 754 (иначе 0.29*100 = 28.999999… → 0.28).
+function floor2(n) {
+  return Math.floor(n * 100 + 1e-9) / 100;
+}
+function floor8(n) {
+  return Math.floor(n * 1e8 + 1e-6) / 1e8;
+}
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+const MIN_USD_TRADE = 0.01;
 function round8(n) {
   return Math.round(n * 1e8) / 1e8;
 }
@@ -562,17 +580,23 @@ router.post('/send', requireAuth, async (req, res) => {
  */
 router.post('/buy', requireAuth, async (req, res) => {
   const symbol = String(req.body?.symbol || '').toUpperCase();
-  const usdAmount = Number(req.body?.usdAmount);
+  const rawUsd = Number(req.body?.usdAmount);
 
   if (!SUPPORTED_SYMBOLS.includes(symbol)) return res.status(400).json({ error: 'unsupported_symbol' });
-  if (!Number.isFinite(usdAmount) || usdAmount <= 0) return res.status(400).json({ error: 'invalid_amount' });
+  if (!Number.isFinite(rawUsd) || rawUsd <= 0) return res.status(400).json({ error: 'invalid_amount' });
+  // Списываем ровно столько центов, сколько реально будет списано в БД.
+  const usdAmount = round2(rawUsd);
+  if (usdAmount < MIN_USD_TRADE) return res.status(400).json({ error: 'amount_too_small' });
+  if (usdAmount >= 1e16) return res.status(400).json({ error: 'amount_too_large' });
 
   const client = await pool.connect();
   try {
     const { prices } = await getPrices();
     const price = prices[symbol];
     if (!price) throw new Error('no_price');
-    const cryptoAmount = round8(usdAmount / price);
+    const cryptoAmount = floor8(usdAmount / price);
+    // До BEGIN — откатывать нечего; client освободится в finally.
+    if (cryptoAmount <= 0) return res.status(400).json({ error: 'amount_too_small' });
 
     await client.query('BEGIN');
 
@@ -616,7 +640,7 @@ router.post('/buy', requireAuth, async (req, res) => {
  */
 router.post('/sell', requireAuth, async (req, res) => {
   const symbol = String(req.body?.symbol || '').toUpperCase();
-  const cryptoAmount = Number(req.body?.cryptoAmount);
+  const cryptoAmount = floor8(Number(req.body?.cryptoAmount));
 
   if (!SUPPORTED_SYMBOLS.includes(symbol)) return res.status(400).json({ error: 'unsupported_symbol' });
   if (!Number.isFinite(cryptoAmount) || cryptoAmount <= 0) return res.status(400).json({ error: 'invalid_amount' });
@@ -646,7 +670,12 @@ router.post('/sell', requireAuth, async (req, res) => {
     // Если после epsilon-допуска запрошено чуть больше, чем реально есть (currentAmount
     // на волосок меньше cryptoAmount) — списываем ровно то, что есть, а не уходим в минус.
     const sellAmount = Math.min(cryptoAmount, currentAmount);
-    const usdAmount = Math.round(sellAmount * price * 100) / 100;
+    // Выручка округляется ВНИЗ до центов (см. floor2 выше).
+    const usdAmount = floor2(sellAmount * price);
+    if (usdAmount < MIN_USD_TRADE) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'amount_too_small' });
+    }
 
     await client.query(
       'UPDATE crypto_holdings SET amount = amount - $3 WHERE user_id = $1 AND symbol = $2',
@@ -692,7 +721,7 @@ router.post('/sell', requireAuth, async (req, res) => {
 router.post('/swap', requireAuth, async (req, res) => {
   const fromSymbol = String(req.body?.fromSymbol || '').toUpperCase();
   const toSymbol = String(req.body?.toSymbol || '').toUpperCase();
-  const fromAmount = Number(req.body?.fromAmount);
+  const fromAmount = floor8(Number(req.body?.fromAmount));
 
   if (!SUPPORTED_SYMBOLS.includes(fromSymbol) || !SUPPORTED_SYMBOLS.includes(toSymbol)) {
     return res.status(400).json({ error: 'unsupported_symbol' });
@@ -722,7 +751,12 @@ router.post('/swap', requireAuth, async (req, res) => {
     }
     const swapFromAmount = Math.min(fromAmount, currentAmount);
     const usdValue = swapFromAmount * fromPrice;
-    const toAmount = round8(usdValue / toPrice);
+    // Начисление — только вниз, иначе мелкие обмены туда-обратно накручивали бы монеты.
+    const toAmount = floor8(usdValue / toPrice);
+    if (toAmount <= 0) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'amount_too_small' });
+    }
 
     await client.query(
       'UPDATE crypto_holdings SET amount = amount - $3 WHERE user_id = $1 AND symbol = $2',

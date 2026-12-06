@@ -42,6 +42,23 @@ app.use('/api', (req, res, next) => {
 });
 
 // ── Роуты ────────────────────────────────────────────────────────
+// ── Ограничение частоты запросов ─────────────────────────────────
+// rateLimit.js был написан, но нигде не подключался. Лимиты заданы с запасом:
+// игроки из одной мобильной сети часто сидят за одним IP (CGNAT), поэтому
+// ограничиваем только изменяющие запросы (POST/PUT/PATCH/DELETE) денежных и
+// прочих роутов, а GET (ленты, балансы) не трогаем.
+const { rateLimit } = require('./middleware/rateLimit');
+const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
+app.use('/api/auth', rateLimit({ windowMs: 60 * 1000, max: 30, keyPrefix: 'auth' }));
+for (const prefix of ['/api/wallet', '/api/trading', '/api/treasury', '/api/darknet', '/api/business', '/api/factions', '/api/crime-factions']) {
+  app.use(prefix, rateLimit({ windowMs: 60 * 1000, max: 60, keyPrefix: 'money' + prefix, methods: WRITE_METHODS }));
+}
+// Общий лимит на остальные изменяющие запросы. /api/server (Lua-бот Roblox)
+// исключён: он защищён ключом и шлёт все запросы с одного IP игрового сервера,
+// так что IP-лимит резал бы оплаты всех игроков сразу.
+const generalWriteLimit = rateLimit({ windowMs: 60 * 1000, max: 120, keyPrefix: 'write', methods: WRITE_METHODS });
+app.use('/api', (req, res, next) => (req.path.startsWith('/server/') ? next() : generalWriteLimit(req, res, next)));
+
 app.use('/api/auth', require('./routes/auth'));
 
 // Раздача уже загруженных файлов (просмотр фото/аватарок) — это статический
@@ -100,6 +117,11 @@ async function start() {
     console.error('[server] failed to init schema:', e);
     // Продолжаем запуск — health check должен отвечать даже если БД временно недоступна,
     // чтобы Render не считал деплой мёртвым во время ожидания подключения к БД.
+  }
+  try {
+    await require('./adminIds').syncTechAdmins();
+  } catch (e) {
+    console.error('[server] failed to sync main admin roles:', e);
   }
   try {
     await initNftUpgradeManifest();

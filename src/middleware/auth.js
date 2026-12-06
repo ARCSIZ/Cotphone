@@ -9,11 +9,16 @@ const JWT_SECRET = process.env.JWT_SECRET;
 // просто логировал warning и продолжал работать с общеизвестной строкой-фолбэком,
 // что легко пропустить при деплое. Вне production (локальная разработка) фолбэк
 // оставляем ради удобства, но громко предупреждаем.
+//
+// Фолбэк разрешён ТОЛЬКО при явном NODE_ENV=development. Раньше проверка была
+// "падать, если NODE_ENV=production" — но ни Dockerfile, ни fly.toml NODE_ENV
+// не выставляли, так что на проде с забытым JWT_SECRET сервер молча стартовал
+// с общеизвестным секретом.
 if (!JWT_SECRET) {
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('[auth] JWT_SECRET is required in production — refusing to start with an insecure default.');
+  if (process.env.NODE_ENV !== 'development') {
+    throw new Error('[auth] JWT_SECRET is not set — refusing to start. Set JWT_SECRET (or NODE_ENV=development for local runs).');
   }
-  console.warn('[auth] JWT_SECRET is not set — using an insecure dev-only fallback. Set JWT_SECRET before deploying.');
+  console.warn('[auth] JWT_SECRET is not set — using an insecure dev-only fallback (NODE_ENV=development).');
 }
 const SECRET = JWT_SECRET || 'insecure-dev-secret-change-me';
 

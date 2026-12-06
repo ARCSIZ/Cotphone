@@ -512,7 +512,9 @@ router.patch('/:id(\\d+)/members/:userId/salary', async (req, res) => {
   if (!Number.isInteger(factionId) || !Number.isInteger(userId)) {
     return res.status(400).json({ error: 'invalid_params' });
   }
-  const amount = Number(req.body?.amount);
+  // Округляем до центов заранее: колонка NUMERIC(18,2) всё равно округлит,
+  // а без этого 0.004 включало бы выплату (amount > 0) с фактической суммой 0.00.
+  const amount = Math.round(Number(req.body?.amount) * 100) / 100;
   const intervalDays = parseInt(req.body?.intervalDays, 10);
   // Убран искусственный потолок 1 000 000 — см. пояснение в treasury.js.
   // salary_amount хранится в NUMERIC(18,2), проверяем только переполнение.

@@ -34,7 +34,12 @@ function genTxHash() {
 function requireServerKey(req, res, next) {
   const key = process.env.SERVER_API_KEY;
   if (!key) return res.status(503).json({ error: 'server_api_disabled' });
-  if ((req.get('x-server-key') || '') !== key) {
+  // Сравнение за постоянное время (обычный !== выдаёт по времени ответа,
+  // сколько первых символов ключа угадано). Хэшируем обе стороны, чтобы
+  // буферы были одной длины — timingSafeEqual требует этого.
+  const given = crypto.createHash('sha256').update(String(req.get('x-server-key') || '')).digest();
+  const expected = crypto.createHash('sha256').update(key).digest();
+  if (!crypto.timingSafeEqual(given, expected)) {
     return res.status(401).json({ error: 'unauthorized' });
   }
   next();
