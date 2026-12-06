@@ -205,6 +205,32 @@ async function restFallbackTick() {
     setImmediate(() => checkPriceAlerts(prevPrices, snapshotPrices(), wasReal));
   } catch (e) {
     console.error('[cryptoPrices] REST fallback error:', e.message);
+    await coingeckoTick();
+  }
+}
+
+// Последний запасной источник — CoinGecko (без ключа, лимит ~30 запросов/мин,
+// поэтому не чаще раза в 30 секунд). Срабатывает, только если Binance недоступен
+// ни по WebSocket, ни по REST.
+let lastCoingeckoAt = 0;
+async function coingeckoTick() {
+  if (Date.now() - lastCoingeckoAt < 30000) return;
+  lastCoingeckoAt = Date.now();
+  try {
+    const ids = Object.values(SYMBOL_TO_ID).join(',');
+    const res = await fetch('https://api.coingecko.com/api/v3/simple/price?vs_currencies=usd&include_24hr_change=true&ids=' + ids,
+      { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error('coingecko_status_' + res.status);
+    const data = await res.json();
+    const wasReal = symbolsWithRealTicks();
+    const prevPrices = snapshotPrices();
+    for (const [symbol, id] of Object.entries(SYMBOL_TO_ID)) {
+      if (!SYMBOL_TO_BINANCE[symbol] || !data[id]) continue;
+      pushTick(symbol, Number(data[id].usd), Number(data[id].usd_24h_change) || 0);
+    }
+    setImmediate(() => checkPriceAlerts(prevPrices, snapshotPrices(), wasReal));
+  } catch (e) {
+    console.error('[cryptoPrices] CoinGecko fallback error:', e.message);
   }
 }
 
