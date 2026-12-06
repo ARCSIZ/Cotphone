@@ -18,6 +18,15 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+// Значение для подстановки как JS-строки ВНУТРИ HTML-атрибута-обработчика
+// (onerror="...=${jsAttrStr(x)}"). Одного escapeHtml тут мало: браузер сначала
+// раскодирует &#39; обратно в ' и только потом выполнит JS — кавычка в имени
+// ломала строку и позволяла внедрить код. JSON.stringify даёт корректный
+// JS-литерал (с кавычками), escapeHtml — безопасный атрибут.
+function jsAttrStr(str) {
+  return escapeHtml(JSON.stringify(String(str == null ? '' : str)));
+}
+
 App.index = function() {
 
   try{
@@ -72,7 +81,11 @@ App.index = function() {
       });
       if(!res.ok) return;
       const data = await res.json();
-      if(data && data.user && data.user.is_admin){
+      // Иконка админки — для любой роли администрации, а не только по is_admin:
+      // раньше при рассинхроне is_admin/role (например, роль выдана, а флаг нет)
+      // админ не видел иконку, хотя сама панель его пускала.
+      const u0 = data && data.user;
+      if(u0 && (u0.is_admin || ['tech_admin','owner','admin'].includes(u0.role))){
         adminSlot.style.display = '';
 
         const GRID_COLS = 3;
@@ -1158,7 +1171,7 @@ App.walletApp = function() {
         row.dataset.symbol = h.symbol;
         row.onclick = () => goTo('history');
         row.innerHTML = `
-          <div class="token-icon"><img src="${TOKEN_ICON[h.symbol]}" alt="${h.symbol}" onerror="tokenIconFallback(this,'${h.symbol}')"></div>
+          <div class="token-icon"><img src="${TOKEN_ICON[h.symbol]}" alt="${h.symbol}" onerror="tokenIconFallback(this,${jsAttrStr(h.symbol)})"></div>
           <div class="token-info">
             <div class="token-name">${TOKEN_NAME[h.symbol]} (${h.symbol})</div>
             <div class="token-sub"><span class="token-price">${priceText}</span> <span class="${changeCls}">${changeText}</span></div>
@@ -1219,7 +1232,7 @@ App.walletApp = function() {
     listEl.innerHTML = results.map(u => {
       const initials = (u.displayName || '?').slice(0,2).toUpperCase();
       const avatar = u.avatarUrl
-        ? `<img src="${escapeHtml(resolveAvatarUrl(u.avatarUrl))}" alt="" onerror="this.parentElement.textContent='${initials}';">`
+        ? `<img src="${escapeHtml(resolveAvatarUrl(u.avatarUrl))}" alt="" onerror="this.parentElement.textContent=${jsAttrStr(initials)};">`
         : initials;
       const subParts = [];
       if(u.username) subParts.push('@' + u.username);
@@ -1250,7 +1263,7 @@ App.walletApp = function() {
     listEl.innerHTML = '';
     const initials = (u.displayName || '?').slice(0,2).toUpperCase();
     const avatar = u.avatarUrl
-      ? `<img src="${escapeHtml(resolveAvatarUrl(u.avatarUrl))}" alt="" onerror="this.parentElement.textContent='${initials}';">`
+      ? `<img src="${escapeHtml(resolveAvatarUrl(u.avatarUrl))}" alt="" onerror="this.parentElement.textContent=${jsAttrStr(initials)};">`
       : initials;
     const subParts = [];
     if(u.username) subParts.push('@' + u.username);
@@ -1698,6 +1711,7 @@ App.walletApp = function() {
       const code = e.data && e.data.error;
       errBox.textContent = code === 'insufficient_funds' ? 'Недостаточно USD'
         : code === 'insufficient_crypto' ? 'Недостаточно монет'
+        : code === 'amount_too_small' ? 'Слишком маленькая сумма (минимум $0.01)'
         : 'Ошибка операции';
     }finally{
       btn.disabled = false;
@@ -1737,7 +1751,10 @@ App.walletApp = function() {
       await loadWalletSummary();
       goTo('home');
     }catch(e){
-      errBox.textContent = e.data && e.data.error === 'insufficient_crypto' ? 'Недостаточно монет' : 'Ошибка обмена';
+      const code = e.data && e.data.error;
+      errBox.textContent = code === 'insufficient_crypto' ? 'Недостаточно монет'
+        : code === 'amount_too_small' ? 'Слишком маленькая сумма для обмена'
+        : 'Ошибка обмена';
     }finally{
       btn.disabled = false; btn.textContent = 'Swap';
     }
@@ -3818,7 +3835,7 @@ App.telegramApp = function() {
     }
     empty.style.display = 'none';
     list.innerHTML = chatsCache.map(c => `
-      <div class="chat-item" onclick="submitGiftTransferTo('${(c.other_handle||'').replace(/'/g,"\\'")}')">
+      <div class="chat-item" onclick="submitGiftTransferTo(${jsAttrStr(c.other_handle||'')})">
         <div class="avatar" style="${avatarStyle(c.other_avatar, c.other_name, c.other_user_id)}">${avatarHtml(c.other_avatar, c.other_name, c.other_user_id)}</div>
         <div class="chat-name-wrap"><div class="chat-name">${escapeHtml(c.other_name)}</div></div>
       </div>
@@ -7715,7 +7732,7 @@ App.adminPanelApp = function() {
     const flagTag = p.flagged ? `<span class="banned-tag" style="color:var(--amber); background:rgba(255,180,60,0.12); border-color:rgba(255,180,60,0.3);">🚩 КОНТРОЛЬ</span>` : '';
     const presidentTag = p.is_president ? `<span class="banned-tag" style="color:#E8B93B; background:rgba(232,185,59,0.12); border-color:rgba(232,185,59,0.3);">🏛 ПРЕЗИДЕНТ</span>` : '';
     return `<div class="player-card-top">
-      <div class="player-avatar">${p.character_photo ? `<img src="${escapeHtml(photoSrc(p.character_photo))}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" onerror="this.parentElement.textContent='${escapeHtml(playerInitials(p))}';">` : escapeHtml(playerInitials(p))}</div>
+      <div class="player-avatar">${p.character_photo ? `<img src="${escapeHtml(photoSrc(p.character_photo))}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" onerror="this.parentElement.textContent=${jsAttrStr(playerInitials(p))};">` : escapeHtml(playerInitials(p))}</div>
       <div class="player-info">
         <div class="player-name"><span class="name-text">${escapeHtml(p.display_name || 'Без имени')}</span>${bannedTag}${flagTag}${presidentTag}</div>
         <div class="player-meta">@${escapeHtml(p.tg_username || '—')} · ID ${escapeHtml(String(p.tg_id))} · ${p.character_count||0} перс.${p.roblox_nicks ? ' · Roblox: ' + escapeHtml(p.roblox_nicks) : ''}</div>
@@ -7759,7 +7776,7 @@ App.adminPanelApp = function() {
     openPlayerId = p.id;
 
     document.getElementById('playerSheetAvatar').innerHTML = p.character_photo
-      ? `<img src="${escapeHtml(photoSrc(p.character_photo))}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" onerror="this.parentElement.textContent='${escapeHtml(playerInitials(p))}';">`
+      ? `<img src="${escapeHtml(photoSrc(p.character_photo))}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" onerror="this.parentElement.textContent=${jsAttrStr(playerInitials(p))};">`
       : escapeHtml(playerInitials(p));
     document.getElementById('playerSheetName').textContent = p.display_name || 'Без имени';
     document.getElementById('playerSheetMeta').textContent = `@${p.tg_username || '—'} · ID ${p.tg_id}`;
@@ -12107,7 +12124,7 @@ App.forbesApp = function() {
 
     const avatarHtml = u.hasCharacter
       ? (u.avatarUrl
-          ? `<img src="${escapeAttrUrl(u.avatarUrl)}" alt="" onerror="this.parentElement.textContent='${initials}';">`
+          ? `<img src="${escapeAttrUrl(u.avatarUrl)}" alt="" onerror="this.parentElement.textContent=${jsAttrStr(initials)};">`
           : initials)
       : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 12a4.4 4.4 0 1 0-4.4-4.4A4.4 4.4 0 0 0 12 12zm0 2.2c-3.3 0-8.8 1.66-8.8 4.95V21h17.6v-1.85c0-3.29-5.5-4.95-8.8-4.95z" fill="currentColor"/></svg>`;
     const avatarCls = u.hasCharacter ? '' : 'no-char';
@@ -12334,7 +12351,7 @@ App.forbesApp = function() {
     activityNameEl.textContent = user.name || '';
     activitySubEl.textContent = user.sub || '';
     if (user.hasChar && user.avatar) {
-      activityAvatarEl.innerHTML = `<img src="${user.avatar}" alt="" onerror="this.parentElement.textContent='${user.initials || ''}';">`;
+      activityAvatarEl.innerHTML = `<img src="${user.avatar}" alt="" onerror="this.parentElement.textContent=${jsAttrStr(user.initials || '')};">`;
     } else if (user.hasChar) {
       activityAvatarEl.textContent = user.initials || '';
     } else {
