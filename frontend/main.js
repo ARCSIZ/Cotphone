@@ -81,7 +81,11 @@ App.index = function() {
       });
       if(!res.ok) return;
       const data = await res.json();
-      if(data && data.user && data.user.is_admin){
+      // Иконка админки — для любой роли администрации, а не только по is_admin:
+      // раньше при рассинхроне is_admin/role (например, роль выдана, а флаг нет)
+      // админ не видел иконку, хотя сама панель его пускала.
+      const u0 = data && data.user;
+      if(u0 && (u0.is_admin || ['tech_admin','owner','admin'].includes(u0.role))){
         adminSlot.style.display = '';
 
         const GRID_COLS = 3;

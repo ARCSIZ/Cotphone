@@ -119,6 +119,11 @@ async function start() {
     // чтобы Render не считал деплой мёртвым во время ожидания подключения к БД.
   }
   try {
+    await require('./adminIds').syncTechAdmins();
+  } catch (e) {
+    console.error('[server] failed to sync main admin roles:', e);
+  }
+  try {
     await initNftUpgradeManifest();
   } catch (e) {
     console.error('[server] failed to init NFT upgrade manifest:', e);

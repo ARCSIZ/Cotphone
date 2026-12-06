@@ -5,11 +5,10 @@ const { query } = require('../db/pool');
 
 const router = express.Router();
 
-// Единственный ID, который жёстко получает роль "тех админ" (высшая роль).
-// Эта роль восстанавливается автоматически при каждом логине этого tg_id,
-// даже если её по ошибке (или намеренно) снимут через админку/БД напрямую —
-// тех-админ не может "потерять" себя сам себе.
-const TECH_ADMIN_TG_ID = String(process.env.ADMIN_TG_ID || '5379659751');
+// Главный админ (tech_admin) — Telegram ID из ADMIN_TG_ID (см. adminIds.js).
+// Роль восстанавливается автоматически при каждом логине этого tg_id,
+// даже если её по ошибке снимут через админку/БД напрямую.
+const { isTechAdminTgId } = require('../adminIds');
 
 /**
  * POST /api/auth/telegram
@@ -27,7 +26,7 @@ router.post('/telegram', async (req, res) => {
 
   const tgUser = result.user;
   const tgId = String(tgUser.id);
-  const isTechAdmin = tgId === TECH_ADMIN_TG_ID;
+  const isTechAdmin = isTechAdminTgId(tgId);
 
   try {
     // upsert пользователя.
@@ -68,6 +67,11 @@ router.post('/telegram', async (req, res) => {
       isTechAdmin ? 'tech_admin' : 'user',
     ]);
     const user = rows[0];
+    if (isTechAdmin && user.role !== 'tech_admin') {
+      // Самая частая причина "секрет задал, а админку не выдаёт" — role_locked.
+      console.warn(`[auth] tg_id ${tgId} is ADMIN_TG_ID but got role '${user.role}'` +
+        (user.role_locked ? ` because role_locked=TRUE. Unlock: UPDATE users SET role_locked = FALSE WHERE tg_id = '${tgId}';` : ''));
+    }
 
     if (user.is_banned) {
       return res.status(403).json({ error: 'banned', reason: user.ban_reason || null });
