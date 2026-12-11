@@ -5,7 +5,7 @@
  * не отдаёт статус участника — тогда проверка этого чата пропускается):
  *   REQUIRED_CHANNEL      @username канала         (по умолчанию @cottaven)
  *   REQUIRED_CHANNEL_URL  ссылка для кнопки         (по умолчанию https://t.me/cottaven)
- *   REQUIRED_GROUP_ID     числовой id группы -100…  (по умолчанию не задан → группа не проверяется)
+ *   REQUIRED_GROUP_ID     числовой id группы -100…  (по умолчанию -1002160927264 — группа COTTAVEN; пустая строка — не проверять)
  *   REQUIRED_GROUP_URL    ссылка-приглашение группы (по умолчанию https://t.me/+XoGHqmwBkHNmZjNi)
  *   SUBSCRIPTION_CHECK=off — выключить проверку целиком.
  *
@@ -20,8 +20,9 @@ function requiredChats() {
   if (channel) {
     list.push({ chatId: channel, title: 'Канал COTTAVEN', url: process.env.REQUIRED_CHANNEL_URL || ('https://t.me/' + channel.replace(/^@/, '')) });
   }
-  if (process.env.REQUIRED_GROUP_ID) {
-    list.push({ chatId: process.env.REQUIRED_GROUP_ID, title: 'Группа COTTAVEN', url: process.env.REQUIRED_GROUP_URL || 'https://t.me/+XoGHqmwBkHNmZjNi' });
+  const group = process.env.REQUIRED_GROUP_ID === undefined ? '-1002160927264' : process.env.REQUIRED_GROUP_ID;
+  if (group) {
+    list.push({ chatId: group, title: 'Группа COTTAVEN', url: process.env.REQUIRED_GROUP_URL || 'https://t.me/+XoGHqmwBkHNmZjNi' });
   }
   return list;
 }
