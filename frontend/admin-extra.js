@@ -159,5 +159,130 @@
   }
   register('promo', 'Промокоды', renderPromo, { icon: 'promo' });
 
+  // ════════════════════════════════════════════════════════════
+  // Почта CotCloud
+  // ════════════════════════════════════════════════════════════
+  async function renderMail(q) {
+    const el = root('mail');
+    el.innerHTML = `<div class="hero-title">Почта</div><div class="hero-desc">Все письма CotCloud, включая удалённые пользователями. Удаление здесь убирает письмо у обоих.</div>
+      <input class="ax-in ax-search" id="mlQ" placeholder="Поиск: адрес, тема, текст" value="${esc(q || '')}"><div id="mlList"><div class="ax-empty">Загрузка…</div></div>`;
+    let t = null;
+    el.querySelector('#mlQ').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => renderMail(e.target.value), 400); });
+    let d;
+    try { d = await api('/api/admin/mail' + (q ? '?q=' + encodeURIComponent(q) : '')); } catch (er) { el.querySelector('#mlList').innerHTML = '<div class="ax-empty">Не удалось загрузить</div>'; return; }
+    const list = d.messages || [];
+    el.querySelector('#mlList').innerHTML = list.length ? list.map((m) => `<div class="ax-card" data-id="${m.id}">
+      <div class="ax-row"><div class="ax-grow"><div class="ax-title">${esc(m.subject || 'Без темы')}
+        ${m.deleted_by_admin_at ? '<span class="ax-pill bad">удалено админом</span>' : (m.deleted_by_sender_at || m.deleted_by_recipient_at) ? '<span class="ax-pill warn">удалено пользователем</span>' : ''}</div>
+        <div class="ax-sub">${esc(m.from_addr)}${m.from_tg ? ' (@' + esc(m.from_tg) + ')' : ''} → ${esc(m.to_addr)}${m.to_tg ? ' (@' + esc(m.to_tg) + ')' : ''} · ${fmtDate(m.created_at)}${m.read_at ? ' · прочитано' : ''}</div></div>
+        ${m.deleted_by_admin_at ? '' : '<button class="ax-btn red" data-del>Удалить</button>'}</div>
+      <div class="ax-body">${esc(m.body)}</div></div>`).join('') : '<div class="ax-empty">Писем нет</div>';
+    el.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('Удалить письмо у отправителя и получателя?')) return;
+      b.disabled = true;
+      try { await api('/api/admin/mail/' + b.closest('[data-id]').dataset.id + '/delete', { method: 'POST' }); toast('Письмо удалено'); renderMail(q); }
+      catch (er) { toast('Не удалось удалить'); b.disabled = false; }
+    }));
+  }
+  register('mail', 'Почта', () => renderMail(''), { icon: 'mail' });
+
+  // ════════════════════════════════════════════════════════════
+  // Переписки: журнал Telegram + Instagram Direct
+  // ════════════════════════════════════════════════════════════
+  const ACT = { send: 'отправил', edit: 'изменил', delete_me: 'удалил у себя', delete_all: 'удалил у всех', forward: 'переслал', group_create: 'создал группу', group_add: 'добавил в группу', group_leave: 'вышел из группы', group_rename: 'переименовал группу', chat_delete: 'удалил чат', admin_delete: 'удалено админом' };
+  let chatsTab = 'tg', chatsAction = '';
+  async function renderChatsLog(q) {
+    const el = root('chats');
+    el.innerHTML = `<div class="hero-title">Переписки</div><div class="hero-desc">Журнал безопасности: отправка, правки, удаления и пересылки в Telegram, а также Instagram Direct. Удалённое пользователями остаётся видно здесь.</div>
+      <div class="ax-chips">${[['tg', 'Telegram'], ['ig', 'Instagram Direct']].map(([k, l]) => `<button class="ax-chip${chatsTab === k ? ' active' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+      ${chatsTab === 'tg' ? `<div class="ax-chips">${[['', 'Все'], ['edit', 'Правки'], ['delete_all', 'Удалено у всех'], ['delete_me', 'Удалено у себя'], ['forward', 'Пересылки'], ['group_create', 'Группы']].map(([k, l]) => `<button class="ax-chip${chatsAction === k ? ' active' : ''}" data-act="${k}">${l}</button>`).join('')}</div>` : ''}
+      <input class="ax-in ax-search" id="clQ" placeholder="Поиск по тексту или нику" value="${esc(q || '')}"><div id="clList"><div class="ax-empty">Загрузка…</div></div>`;
+    el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { chatsTab = b.dataset.tab; renderChatsLog(''); }));
+    el.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => { chatsAction = b.dataset.act; renderChatsLog(q); }));
+    let t = null;
+    el.querySelector('#clQ').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => renderChatsLog(e.target.value), 400); });
+    const listEl = el.querySelector('#clList');
+    try {
+      if (chatsTab === 'ig') {
+        const d = await api('/api/admin/ig-dm' + (q ? '?q=' + encodeURIComponent(q) : ''));
+        listEl.innerHTML = (d.messages || []).map((m) => `<div class="ax-card"><div class="ax-sub">@${esc(m.sender_handle || '?')} → @${esc(m.recipient_handle || '?')} · ${fmtDate(m.created_at)} ${m.deleted_at ? '<span class="ax-pill bad">удалено</span>' : ''}</div>
+          <div class="ax-body">${m.post_id ? '[поделился публикацией #' + m.post_id + '] ' : ''}${esc(m.text || '')}</div></div>`).join('') || '<div class="ax-empty">Сообщений нет</div>';
+        return;
+      }
+      const params = new URLSearchParams();
+      if (q) params.set('q', q);
+      if (chatsAction) params.set('action', chatsAction);
+      const d = await api('/api/admin/tg-log?' + params.toString());
+      listEl.innerHTML = (d.log || []).map((l) => {
+        const who = (l.actor_character || l.actor_name || '?') + (l.actor_handle ? ' @' + l.actor_handle : '') + (l.actor_tg ? ' · tg @' + l.actor_tg : '');
+        const where = l.chat_kind === 'group' ? 'группа «' + (l.chat_title || '') + '»' : 'чат #' + (l.chat_id || '—');
+        return `<div class="ax-card" data-chat="${l.chat_id || ''}"><div class="ax-row"><div class="ax-grow"><div class="ax-sub"><b style="color:#fff">${esc(who)}</b> ${esc(ACT[l.action] || l.action)} · ${esc(where)} · ${fmtDate(l.created_at)}</div></div>
+          ${l.chat_id ? '<button class="ax-btn" data-open>Переписка</button>' : ''}${l.message_id && (l.action === 'send' || l.action === 'forward') ? '<button class="ax-btn red" data-mdel="' + l.message_id + '">Удалить</button>' : ''}</div>
+          ${l.text_before ? `<div class="ax-body" style="opacity:.6;text-decoration:${l.action === 'edit' ? 'line-through' : 'none'}">${esc(l.text_before)}</div>` : ''}
+          ${l.text_after ? `<div class="ax-body">${esc(l.text_after)}</div>` : ''}</div>`;
+      }).join('') || '<div class="ax-empty">Записей нет</div>';
+      listEl.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openChatLog(b.closest('[data-chat]').dataset.chat)));
+      listEl.querySelectorAll('[data-mdel]').forEach((b) => b.addEventListener('click', async () => {
+        if (!confirm('Удалить сообщение у всех участников?')) return;
+        try { await api('/api/admin/tg-messages/' + b.dataset.mdel + '/delete', { method: 'POST' }); toast('Удалено'); renderChatsLog(q); } catch (er) { toast('Не удалось'); }
+      }));
+    } catch (er) { listEl.innerHTML = '<div class="ax-empty">Не удалось загрузить</div>'; }
+  }
+  async function openChatLog(chatId) {
+    const el = root('chats');
+    el.innerHTML = '<div class="ax-empty">Загрузка…</div>';
+    try {
+      const d = await api('/api/admin/tg-chats/' + chatId + '/messages');
+      el.innerHTML = `<button class="ax-btn" id="clBack">Назад к журналу</button>
+        <div class="hero-desc" style="margin-top:12px">Участники: ${(d.members || []).map((m) => esc(m.display_name || '?') + ' @' + esc(m.handle || '')).join(', ')}</div>
+        ${(d.messages || []).map((m) => `<div class="ax-card"><div class="ax-sub"><b style="color:#fff">${esc(m.sender_name || '?')}</b> · ${fmtDate(m.sent_at)}${m.edited_at ? ' · изменено' : ''}${m.deleted_at ? ' <span class="ax-pill bad">удалено у всех</span>' : ''}${m.fwd_name ? ' · переслано от ' + esc(m.fwd_name) : ''}</div>
+          <div class="ax-body">${m.voice_url ? '[голосовое] ' : ''}${m.photo_url ? '[фото] ' : ''}${esc(m.text || '')}</div></div>`).join('')}`;
+      el.querySelector('#clBack').addEventListener('click', () => renderChatsLog(''));
+    } catch (er) { el.innerHTML = '<div class="ax-empty">Не удалось загрузить</div>'; }
+  }
+  register('chats', 'Переписки', () => renderChatsLog(''), { icon: 'chats' });
+
+  // ════════════════════════════════════════════════════════════
+  // Предметы: каталог + выдача
+  // ════════════════════════════════════════════════════════════
+  async function renderItems() {
+    const el = root('items');
+    el.innerHTML = `<div class="hero-title">Предметы</div><div class="hero-desc">Каталог предметов для инвентаря. Создайте предмет и выдайте его персонажу по номеру паспорта.</div>
+      <div class="ax-card"><div class="ax-form">
+        <div class="full"><label>Название</label><input class="ax-in" id="itName" maxlength="60" placeholder="Например, Аптечка"></div>
+        <div class="full"><label>Описание</label><input class="ax-in" id="itDesc" maxlength="300"></div>
+        <div><label>Иконка</label><select class="ax-in" id="itIcon">${['box', 'food', 'tool', 'weapon', 'document', 'key', 'medkit', 'money', 'phone', 'bag'].map((x) => `<option>${x}</option>`).join('')}</select></div>
+        <div><label>Цвет</label><input class="ax-in" id="itColor" type="color" value="#5e5ce6" style="height:42px;padding:4px"></div>
+        <div><label>Макс. в стопке</label><input class="ax-in" id="itMax" type="number" value="99" min="1" max="999"></div>
+        <div><label>Можно передавать</label><select class="ax-in" id="itTrade"><option value="1">Да</option><option value="0">Нет</option></select></div>
+      </div><button class="ax-btn pri" id="itCreate" style="width:100%;padding:12px">Создать предмет</button></div>
+      <div id="itList"><div class="ax-empty">Загрузка…</div></div>`;
+    el.querySelector('#itCreate').addEventListener('click', async (e) => {
+      const b = e.currentTarget; if (b.disabled) return; b.disabled = true;
+      try {
+        await api('/api/admin/items', { method: 'POST', body: { name: el.querySelector('#itName').value, description: el.querySelector('#itDesc').value, icon: el.querySelector('#itIcon').value, color: el.querySelector('#itColor').value, maxStack: el.querySelector('#itMax').value, tradable: el.querySelector('#itTrade').value === '1' } });
+        toast('Предмет создан'); renderItems();
+      } catch (er) { toast(er && er.data && er.data.error === 'name_required' ? 'Укажите название' : 'Не удалось создать'); b.disabled = false; }
+    });
+    let d;
+    try { d = await api('/api/admin/items'); } catch (er) { el.querySelector('#itList').innerHTML = '<div class="ax-empty">Не удалось загрузить</div>'; return; }
+    el.querySelector('#itList').innerHTML = (d.items || []).map((i) => `<div class="ax-card" data-id="${i.id}"><div class="ax-row">
+        <div style="width:38px;height:38px;border-radius:10px;background:${esc(i.color)};flex-shrink:0"></div>
+        <div class="ax-grow"><div class="ax-title">${esc(i.name)}</div><div class="ax-sub">${esc(i.icon)} · до ${i.max_stack} в стопке${i.tradable ? '' : ' · не передаётся'}${i.description ? ' · ' + esc(i.description) : ''}</div></div></div>
+        <div class="ax-row" style="margin-top:10px;gap:6px"><input class="ax-in" placeholder="Паспорт №" data-pass style="flex:1"><input class="ax-in" type="number" value="1" min="1" data-qty style="width:70px"><button class="ax-btn pri" data-give>Выдать</button></div></div>`).join('')
+      + ((d.log || []).length ? '<div class="hero-desc" style="margin-top:16px">Последние операции</div>' + d.log.map((l) => `<div class="ax-sub" style="margin:6px 0">${fmtDate(l.created_at)} · ${esc(l.action)} · ${esc(l.item_name || '?')} × ${l.quantity}${l.actor_character ? ' · ' + esc(l.actor_character) : ''}</div>`).join('') : '')
+      || '<div class="ax-empty">Предметов пока нет</div>';
+    el.querySelectorAll('[data-give]').forEach((b) => b.addEventListener('click', async () => {
+      const card = b.closest('[data-id]');
+      const passport = card.querySelector('[data-pass]').value;
+      if (!passport) { toast('Укажите номер паспорта'); return; }
+      b.disabled = true;
+      try { const r = await api('/api/admin/items/' + card.dataset.id + '/give', { method: 'POST', body: { passport, quantity: card.querySelector('[data-qty]').value } }); toast('Выдано: ' + (r.character || '')); renderItems(); }
+      catch (er) { toast(({ passport_not_found: 'Паспорт не найден', no_space: 'У персонажа нет места' })[er && er.data && er.data.error] || 'Не удалось выдать'); b.disabled = false; }
+    }));
+  }
+  register('items', 'Предметы', renderItems, { icon: 'items' });
+
   window.AdminExtra = { register, root, api, esc, fmtDate, toast, ICONS };
 })();
+

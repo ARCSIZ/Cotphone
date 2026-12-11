@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Инвентарь</title>
+<style>
+*{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+:root{ --bg:#0b0b0f; --card:#17171c; --cell:#1d1d24; --line:rgba(255,255,255,.08); --text:#fff; --sub:#8e8e98; --blue:#0a84ff; --red:#ff453a; }
+html,body{ height:100%; overflow:hidden; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif; user-select:none; -webkit-user-select:none; }
+.wrap{ position:absolute; inset:0; padding-top:50px; display:flex; flex-direction:column; }
+.head{ padding:4px 16px 10px; }
+.head h1{ font-size:30px; font-weight:800; letter-spacing:-.3px; }
+.head p{ color:var(--sub); font-size:14px; margin-top:2px; }
+.chips{ display:flex; gap:8px; overflow-x:auto; padding:2px 16px 12px; scrollbar-width:none; flex-shrink:0; }
+.chips::-webkit-scrollbar{ display:none; }
+.chip{ flex:0 0 auto; display:flex; align-items:center; gap:6px; border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:999px; padding:8px 13px; font:600 13.5px inherit; font-family:inherit; cursor:pointer; }
+.chip small{ color:var(--sub); font-weight:500; }
+.chip.on{ background:#fff; color:#000; border-color:#fff; } .chip.on small{ color:#555; }
+.scroll{ flex:1; overflow-y:auto; padding:0 14px 40px; }
+.grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:9px; }
+.cell{ aspect-ratio:1; border-radius:16px; background:var(--cell); border:1px solid var(--line); position:relative; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:transform .12s, border-color .15s, background .15s; touch-action:none; }
+.cell.empty{ cursor:default; background:rgba(255,255,255,.025); }
+.cell.over{ border-color:var(--blue); background:rgba(10,132,255,.12); }
+.cell.dragging{ opacity:.35; }
+.cell:active:not(.empty){ transform:scale(.94); }
+.cell .ic{ width:58%; height:58%; border-radius:12px; display:flex; align-items:center; justify-content:center; }
+.cell .ic svg{ width:70%; height:70%; }
+.cell .q{ position:absolute; right:6px; bottom:5px; font-size:12px; font-weight:700; background:rgba(0,0,0,.55); padding:1px 6px; border-radius:8px; }
+.ghost{ position:fixed; z-index:50; width:70px; height:70px; border-radius:16px; pointer-events:none; display:flex; align-items:center; justify-content:center; background:var(--cell); border:1px solid var(--blue); box-shadow:0 12px 30px rgba(0,0,0,.5); transform:translate(-50%,-50%) scale(1.06); }
+.ghost .ic{ width:58%; height:58%; border-radius:12px; display:flex; align-items:center; justify-content:center; } .ghost svg{ width:70%; height:70%; }
+.empty-all{ text-align:center; color:var(--sub); padding:24px 20px 0; font-size:14px; line-height:1.45; }
+.sheet-bg{ position:fixed; inset:0; z-index:60; background:rgba(0,0,0,.5); opacity:0; transition:opacity .2s; }
+.sheet-bg.show{ opacity:1; }
+.sheet{ position:fixed; left:8px; right:8px; bottom:8px; z-index:61; background:var(--card); border-radius:22px; padding:18px; transform:translateY(110%); transition:transform .32s cubic-bezier(.3,1.1,.5,1); }
+.sheet.show{ transform:none; }
+.sh-top{ display:flex; gap:14px; align-items:center; }
+.sh-top .ic{ width:58px; height:58px; border-radius:16px; display:flex; align-items:center; justify-content:center; flex-shrink:0; } .sh-top svg{ width:62%; height:62%; }
+.sh-top b{ font-size:19px; display:block; } .sh-top small{ color:var(--sub); font-size:13px; }
+.desc{ color:#c7c7cc; font-size:14.5px; line-height:1.45; margin:12px 0 4px; }
+.row{ display:flex; gap:8px; margin-top:12px; }
+.btn{ flex:1; border:0; border-radius:14px; padding:13px; font:600 15px inherit; font-family:inherit; cursor:pointer; background:rgba(255,255,255,.08); color:#fff; }
+.btn.blue{ background:var(--blue); } .btn.red{ color:var(--red); }
+.btn:disabled{ opacity:.4; }
+.in{ width:100%; border:1px solid var(--line); background:rgba(255,255,255,.05); color:#fff; border-radius:12px; padding:12px; font:15px inherit; font-family:inherit; outline:none; user-select:text; -webkit-user-select:text; margin-top:10px; }
+.lbl{ color:var(--sub); font-size:12.5px; margin-top:12px; text-transform:uppercase; letter-spacing:.3px; }
+.targets{ display:flex; flex-direction:column; gap:6px; margin-top:8px; max-height:200px; overflow-y:auto; }
+.targets button{ text-align:left; border:1px solid var(--line); background:rgba(255,255,255,.04); color:#fff; border-radius:12px; padding:11px 12px; font:500 15px inherit; font-family:inherit; cursor:pointer; }
+.targets button small{ color:var(--sub); margin-left:6px; }
+.toast{ position:fixed; left:50%; bottom:40px; transform:translateX(-50%); background:rgba(60,60,67,.96); padding:10px 16px; border-radius:12px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:90; white-space:nowrap; }
+.toast.show{ opacity:1; }
+</style>
+</head>
+<body data-page="inventory">
+<div class="wrap">
+  <div class="head"><h1>Инвентарь</h1><p id="sub">Ячейки персонажа, бизнесов и фракций</p></div>
+  <div class="chips" id="chips"></div>
+  <div class="scroll"><div class="grid" id="grid"></div><div class="empty-all" id="hint"></div></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+(function(){
+  'use strict';
+  const P = window.parent;
+  const API = (P.PhoneSettings && P.PhoneSettings.API_BASE) || 'https://cotphone.fly.dev';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  const token = () => { try { return P.PhoneAuth && P.PhoneAuth.token; } catch (e) { return null; } };
+  function api(path, opts){
+    const t = token();
+    if (!t) return Promise.reject(Object.assign(new Error('no_token'), { code:'no_token' }));
+    return fetch(API + path, Object.assign({ headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + t } }, opts || {}))
+      .then((r) => r.json().then((d) => r.ok ? d : Promise.reject(Object.assign(new Error(d.error || 'http'), { code:d.error }))));
+  }
+  const ICONS = {
+    box:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" fill="none"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9" stroke="#fff" stroke-width="1.6" fill="none"/>',
+    food:'<path d="M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10M16 3c-2 1-3 4-3 7h3v11" stroke="#fff" stroke-width="1.7" stroke-linecap="round" fill="none"/>',
+    tool:'<path d="M14.5 6.5a4 4 0 0 0 4.9 4.9L21 13l-8 8-2-2 8-8-1.6-1.6a4 4 0 0 0-4.9-4.9l2.5 2.5-1.5 1.5-2.5-2.5z" stroke="#fff" stroke-width="1.5" stroke-linejoin="round" fill="none"/><path d="M3 21l7-7" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>',
+    weapon:'<path d="M3 9h14l3 2v2H8l-1 3H4l1-3H3z" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" fill="none"/><path d="M11 13l-1 3" stroke="#fff" stroke-width="1.6"/>',
+    document:'<path d="M6 3h8l4 4v14H6z" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" fill="none"/><path d="M14 3v4h4M9 12h6M9 16h6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>',
+    key:'<circle cx="8" cy="12" r="4" stroke="#fff" stroke-width="1.7" fill="none"/><path d="M12 12h9M18 12v3M21 12v2" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>',
+    medkit:'<rect x="3" y="7" width="18" height="13" rx="2" stroke="#fff" stroke-width="1.6" fill="none"/><path d="M9 7V5h6v2M12 10v7M8.5 13.5h7" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>',
+    money:'<rect x="2.5" y="6" width="19" height="12" rx="2" stroke="#fff" stroke-width="1.6" fill="none"/><circle cx="12" cy="12" r="2.6" stroke="#fff" stroke-width="1.6" fill="none"/>',
+    phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5" stroke="#fff" stroke-width="1.6" fill="none"/><path d="M11 18.5h2" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>',
+    bag:'<path d="M5 8h14l-1 13H6L5 8z" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" fill="none"/><path d="M9 8V6a3 3 0 0 1 6 0v2" stroke="#fff" stroke-width="1.6" fill="none"/>',
+  };
+  const icon = (it) => `<div class="ic" style="background:${esc(it.color || '#5e5ce6')}"><svg viewBox="0 0 24 24">${ICONS[it.icon] || ICONS.box}</svg></div>`;
+  let state = { kind:'character', id:null, containers:[], items:[], size:24, canTake:true };
+  function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2200); }
+  async function load(){
+    try {
+      const d = await api('/api/inventory?kind=' + state.kind + (state.id ? '&id=' + state.id : ''));
+      state.containers = d.containers; state.items = d.items; state.size = d.current.size; state.canTake = d.current.canTake; state.id = d.current.id;
+      render();
+    } catch (e) {
+      $('grid').innerHTML = ''; $('hint').textContent = e.code === 'character_locked' ? 'Телефон заблокирован.' : 'Не удалось загрузить инвентарь.';
+    }
+  }
+  const KIND = { character:'Персонаж', business:'Бизнес', faction:'Фракция' };
+  function render(){
+    $('chips').innerHTML = state.containers.map((c) => `<button class="chip${c.kind === state.kind && Number(c.id) === Number(state.id) ? ' on' : ''}" data-k="${c.kind}" data-id="${c.id}">${esc(c.kind === 'character' ? 'Персонаж' : c.name)}${c.kind !== 'character' ? `<small>${KIND[c.kind]}</small>` : ''}</button>`).join('');
+    const bySlot = new Map(state.items.map((i) => [i.slot, i]));
+    let html = '';
+    for (let s = 0; s < state.size; s++) {
+      const it = bySlot.get(s);
+      html += it ? `<div class="cell" data-slot="${s}">${icon(it)}${it.quantity > 1 ? `<span class="q">${it.quantity}</span>` : ''}</div>` : `<div class="cell empty" data-slot="${s}"></div>`;
+    }
+    $('grid').innerHTML = html;
+    $('hint').textContent = state.items.length ? (state.canTake ? 'Перетащите предмет, чтобы переложить его в другую ячейку.' : 'Класть предметы может любой участник, забирать — только владелец.') : 'Пока пусто. Предметы выдаёт администрация и передают другие игроки.';
+  }
+  $('chips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    state.kind = b.dataset.k; state.id = Number(b.dataset.id); load();
+  });
+  // ── Лист предмета ───────────────────────────
+  function sheet(html){
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    const sh = document.createElement('div'); sh.className = 'sheet'; sh.innerHTML = html;
+    document.body.append(bg, sh);
+    requestAnimationFrame(() => { bg.classList.add('show'); sh.classList.add('show'); });
+    const close = () => { bg.classList.remove('show'); sh.classList.remove('show'); setTimeout(() => { bg.remove(); sh.remove(); }, 320); };
+    bg.addEventListener('click', close);
+    return { sh, close };
+  }
+  function openItem(it){
+    const others = state.containers.filter((c) => !(c.kind === state.kind && Number(c.id) === Number(state.id)));
+    const s = sheet(`<div class="sh-top">${icon(it).replace('class="ic"', 'class="ic"')}<div><b>${esc(it.name)}</b><small>${esc(it.category)} · ${it.quantity} шт.</small></div></div>
+      ${it.description ? `<div class="desc">${esc(it.description)}</div>` : ''}
+      ${state.canTake ? `
+      ${it.quantity > 1 ? `<div class="lbl">Количество</div><input class="in" type="number" min="1" max="${it.quantity}" value="${it.quantity}" data-qty>` : ''}
+      ${others.length ? `<div class="lbl">Переложить в</div><div class="targets">${others.map((c) => `<button data-to="${c.kind}:${c.id}">${esc(c.kind === 'character' ? 'Персонаж' : c.name)}<small>${KIND[c.kind]}</small></button>`).join('')}</div>` : ''}
+      ${it.tradable ? `<div class="lbl">Передать персонажу</div><input class="in" type="number" placeholder="Номер паспорта" data-pass>` : ''}
+      <div class="row">${it.tradable ? '<button class="btn blue" data-give>Передать</button>' : ''}<button class="btn red" data-drop>Выбросить</button></div>` : '<div class="desc">Забирать предметы может только владелец.</div>'}`);
+    const qty = () => { const q = s.sh.querySelector('[data-qty]'); return q ? Math.max(1, Math.min(it.quantity, parseInt(q.value, 10) || 1)) : 1; };
+    const run = async (body, ok) => {
+      try { await api('/api/inventory/transfer', { method:'POST', body: JSON.stringify(Object.assign({ from:{ kind:state.kind, id:state.id }, slot:it.slot, quantity:qty() }, body)) }); s.close(); toast(ok); load(); }
+      catch (e) { toast(({ passport_not_found:'Паспорт не найден', no_space:'Нет свободных ячеек', not_tradable:'Этот предмет нельзя передать', cannot_put:'Нет доступа', cannot_take:'Забирать может только владелец' })[e.code] || 'Не получилось'); }
+    };
+    s.sh.querySelectorAll('[data-to]').forEach((b) => b.addEventListener('click', () => { const [k, id] = b.dataset.to.split(':'); run({ to:{ kind:k, id:Number(id) } }, 'Переложено'); }));
+    const give = s.sh.querySelector('[data-give]');
+    if (give) give.addEventListener('click', () => { const p = s.sh.querySelector('[data-pass]').value; if (!p) { toast('Укажите номер паспорта'); return; } run({ toPassport:p }, 'Передано'); });
+    const drop = s.sh.querySelector('[data-drop]');
+    if (drop) drop.addEventListener('click', async () => {
+      if (!confirm('Выбросить ' + it.name + ' × ' + qty() + '? Это нельзя отменить.')) return;
+      try { await api('/api/inventory/drop', { method:'POST', body: JSON.stringify({ from:{ kind:state.kind, id:state.id }, slot:it.slot, quantity:qty() }) }); s.close(); toast('Выброшено'); load(); }
+      catch (e) { toast('Не получилось'); }
+    });
+  }
+  // ── Перетаскивание между ячейками (мышь и палец) ─────────────
+  let drag = null;
+  $('grid').addEventListener('pointerdown', (e) => {
+    const cell = e.target.closest('.cell:not(.empty)'); if (!cell || e.button > 0) return;
+    const it = state.items.find((i) => i.slot === Number(cell.dataset.slot));
+    drag = { it, cell, x:e.clientX, y:e.clientY, moved:false, ghost:null, over:null };
+    try { cell.setPointerCapture(e.pointerId); } catch (er) {}
+  });
+  $('grid').addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+    if (!state.canTake) return;
+    if (!drag.moved) {
+      drag.moved = true; drag.cell.classList.add('dragging');
+      drag.ghost = document.createElement('div'); drag.ghost.className = 'ghost'; drag.ghost.innerHTML = icon(drag.it); document.body.appendChild(drag.ghost);
+    }
+    drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const over = el && el.closest('.cell');
+    if (drag.over && drag.over !== over) drag.over.classList.remove('over');
+    if (over && over !== drag.cell) { over.classList.add('over'); drag.over = over; } else drag.over = null;
+  });
+  const endDrag = async (e) => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    d.cell.classList.remove('dragging');
+    if (d.ghost) d.ghost.remove();
+    if (d.over) d.over.classList.remove('over');
+    if (!d.moved) { if (e.type === 'pointerup') openItem(d.it); return; }
+    if (!d.over) return;
+    try { await api('/api/inventory/transfer', { method:'POST', body: JSON.stringify({ from:{ kind:state.kind, id:state.id }, slot:d.it.slot, toSlot:Number(d.over.dataset.slot) }) }); load(); }
+    catch (er) { toast('Не удалось переложить'); }
+  };
+  $('grid').addEventListener('pointerup', endDrag);
+  $('grid').addEventListener('pointercancel', endDrag);
+  window.addEventListener('message', (e) => { if (e.data && e.data.type === 'app-opened') load(); });
+  try { P.addEventListener('phone-auth', load); } catch (e) {}
+  load();
+})();
+</script>
+</body>
+</html>

@@ -856,6 +856,18 @@ body{
           </div>
           <div class="app-label">Business</div>
         </div>
+        <div class="app-slot" id="mailSlot" style="transform:translate(190px, 208px);">
+          <div class="app-icon" style="background:linear-gradient(180deg,#2fb4ff 0%,#0a6cff 100%);" onclick="openApp('mail')">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none"><rect x="2.8" y="5.5" width="18.4" height="13" rx="2.4" fill="#fff"/><path d="M3.6 7l8.4 6.3L20.4 7" stroke="#1a7bff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="app-label">Почта</div>
+        </div>
+        <div class="app-slot" id="inventorySlot" style="transform:translate(274px, 208px);">
+          <div class="app-icon" style="background:linear-gradient(155deg,#ffb340 0%,#ff7a00 100%);" onclick="openApp('inventory')">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M12 2.8l8.3 4.6v9.2L12 21.2l-8.3-4.6V7.4L12 2.8z" fill="#fff" fill-opacity=".95"/><path d="M3.9 7.5L12 12l8.1-4.5M12 12v9" stroke="#ff8a00" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="app-label">Инвентарь</div>
+        </div>
         <div class="app-slot" id="settingsSlot" style="transform:translate(106px, 208px);">
           <div class="app-icon settings-icon" onclick="openApp('settings')">
             <svg width="60" height="60" viewBox="0 0 60 60" fill="none" class="settings-svg">
@@ -989,6 +1001,15 @@ body{
     </div>
 
     
+    <div class="app-container" id="mailContainer">
+      <iframe data-src="mail-app.html" id="mailFrame"></iframe>
+      <div class="app-close-hint" data-generic-close="mail"></div>
+    </div>
+    <div class="app-container" id="inventoryContainer">
+      <iframe data-src="inventory-app.html" id="inventoryFrame"></iframe>
+      <div class="app-close-hint" data-generic-close="inventory"></div>
+    </div>
+
     <div class="app-container" id="settingsContainer">
       <iframe data-src="settings-app.html" id="settingsFrame"></iframe>
       <div class="app-close-hint" id="settingsCloseHint"></div>

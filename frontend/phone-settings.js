@@ -267,7 +267,7 @@
     { id: 'wallet', name: 'Wallet' }, { id: 'telegram', name: 'Telegram' }, { id: 'gov', name: 'USA.gov' },
     { id: 'map', name: 'Карты' }, { id: 'instagram', name: 'Instagram' }, { id: 'forbes', name: 'Forbes' },
     { id: 'vpn', name: 'VPN' }, { id: 'business', name: 'Business' }, { id: 'darknet', name: 'Даркнет' },
-    { id: 'admin', name: 'Админ' }, { id: 'settings', name: 'Настройки' },
+    { id: 'admin', name: 'Админ' }, { id: 'mail', name: 'Почта' }, { id: 'inventory', name: 'Инвентарь' }, { id: 'settings', name: 'Настройки' },
   ];
   // Кнопка «Действие»: приложение или системное действие
   const ACTIONS = [

@@ -983,3 +983,64 @@ CREATE TABLE IF NOT EXISTS insta_dm_messages (
   deleted_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_insta_dm_messages_thread ON insta_dm_messages(thread_id, id);
+
+-- ═══ Почта CotCloud (src/routes/mail.js) ═══
+-- Адрес персонажа: cotphone_accounts.email_local@cotcloud (уникален). Письма видят админы,
+-- даже удалённые пользователем (deleted_by_*).
+CREATE TABLE IF NOT EXISTS mail_messages (
+  id                      BIGSERIAL PRIMARY KEY,
+  from_user_id            BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  from_addr               TEXT NOT NULL,
+  to_user_id              BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  to_addr                 TEXT NOT NULL,
+  subject                 TEXT NOT NULL DEFAULT '',
+  body                    TEXT NOT NULL DEFAULT '',
+  reply_to_id             BIGINT REFERENCES mail_messages(id) ON DELETE SET NULL,
+  created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+  read_at                 TIMESTAMPTZ,
+  deleted_by_sender_at    TIMESTAMPTZ,
+  deleted_by_recipient_at TIMESTAMPTZ,
+  deleted_by_admin_at     TIMESTAMPTZ,
+  deleted_by_admin_id     BIGINT REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mail_to ON mail_messages(to_user_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_mail_from ON mail_messages(from_user_id, id DESC);
+
+-- ═══ Инвентарь (src/routes/inventory.js) ═══
+-- Каталог предметов ведёт администрация; у персонажа, бизнеса и фракции — свои ячейки.
+CREATE TABLE IF NOT EXISTS item_types (
+  id          BIGSERIAL PRIMARY KEY,
+  name        TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  category    TEXT NOT NULL DEFAULT 'misc',   -- misc | food | tool | weapon | document | resource ...
+  icon        TEXT NOT NULL DEFAULT 'box',    -- ключ иконки в приложении
+  color       TEXT NOT NULL DEFAULT '#5e5ce6',
+  image_url   TEXT,
+  stackable   BOOLEAN NOT NULL DEFAULT TRUE,
+  max_stack   INTEGER NOT NULL DEFAULT 99,
+  tradable    BOOLEAN NOT NULL DEFAULT TRUE,
+  active      BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS inventory_items (
+  id           BIGSERIAL PRIMARY KEY,
+  owner_kind   TEXT NOT NULL,                -- character | business | faction
+  owner_id     BIGINT NOT NULL,              -- persona users.id | businesses.id | factions.id
+  slot         INTEGER NOT NULL,
+  item_type_id BIGINT NOT NULL REFERENCES item_types(id) ON DELETE CASCADE,
+  quantity     INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+  meta         JSONB,
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (owner_kind, owner_id, slot)
+);
+CREATE INDEX IF NOT EXISTS idx_inventory_owner ON inventory_items(owner_kind, owner_id);
+CREATE TABLE IF NOT EXISTS inventory_log (
+  id           BIGSERIAL PRIMARY KEY,
+  actor_id     BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  action       TEXT NOT NULL,                -- give | transfer | drop | admin_give | admin_take
+  item_type_id BIGINT,
+  quantity     INTEGER,
+  from_kind    TEXT, from_id BIGINT,
+  to_kind      TEXT, to_id BIGINT,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);

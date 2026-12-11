@@ -411,7 +411,7 @@ App.index = function() {
 
   const PRELOAD_STAGGER_MS = 250;
   function preloadAllApps(){
-    const frameIds = ['vpnFrame', 'walletFrame', 'telegramFrame', 'govFrame', 'mapFrame', 'adminFrame', 'instagramFrame', 'forbesFrame', 'darknetFrame', 'businessFrame', 'settingsFrame'];
+    const frameIds = ['vpnFrame', 'walletFrame', 'telegramFrame', 'govFrame', 'mapFrame', 'adminFrame', 'instagramFrame', 'forbesFrame', 'darknetFrame', 'businessFrame', 'settingsFrame', 'mailFrame', 'inventoryFrame'];
     frameIds.forEach((id, i) => {
       setTimeout(() => {
         ensureFrameLoaded(document.getElementById(id));
@@ -487,6 +487,12 @@ App.index = function() {
       notifyAppOpened(frameEl);
       document.getElementById('businessContainer').classList.add('open');
       setTimeout(updateClock, 60);
+    } else if(GENERIC_APPS.includes(which)){
+      // Новые приложения (Почта, Инвентарь): контейнер <id>Container, фрейм <id>Frame
+      const frameEl = document.getElementById(which + 'Frame');
+      ensureFrameLoaded(frameEl);
+      notifyAppOpened(frameEl);
+      document.getElementById(which + 'Container').classList.add('open');
     } else if(which === 'settings'){
       const frameEl = document.getElementById('settingsFrame');
       ensureFrameLoaded(frameEl);
@@ -565,6 +571,21 @@ App.index = function() {
     document.getElementById('businessContainer').classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
+  const GENERIC_APPS = ['mail', 'inventory'];
+  function closeGenericApp(which){
+    if(appTransitioning) return;
+    appTransitioning = true;
+    document.getElementById(which + 'Container').classList.remove('open');
+    setTimeout(() => { appTransitioning = false; }, 500);
+  }
+  document.querySelectorAll('[data-generic-close]').forEach((hint) => {
+    const which = hint.getAttribute('data-generic-close');
+    hint.addEventListener('click', () => closeGenericApp(which));
+    let sy = 0, drag = false;
+    hint.addEventListener('touchstart', e => { drag = true; sy = e.touches[0].clientY; }, {passive:true});
+    hint.addEventListener('touchmove', e => { if(drag && sy - e.touches[0].clientY > 60){ closeGenericApp(which); drag = false; } }, {passive:true});
+    hint.addEventListener('touchend', () => { drag = false; });
+  });
   function closeSettings(){
     if(appTransitioning) return;
     appTransitioning = true;

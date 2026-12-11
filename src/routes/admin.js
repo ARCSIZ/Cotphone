@@ -1940,4 +1940,100 @@ router.get('/ig-dm', async (req, res) => {
   }
 });
 
+
+// ────────────────────────────────────────────────────────────────
+// ПОЧТА CotCloud: вся переписка (включая удалённые) + удаление
+// ────────────────────────────────────────────────────────────────
+router.get('/mail', async (req, res) => {
+  const params = [];
+  let where = '';
+  if (req.query.q) { params.push('%' + String(req.query.q).slice(0, 100) + '%'); where = 'WHERE from_addr ILIKE $1 OR to_addr ILIKE $1 OR subject ILIKE $1 OR body ILIKE $1'; }
+  try {
+    const { rows } = await query(
+      `SELECT m.id, m.from_addr, m.to_addr, m.subject, m.body, m.created_at, m.read_at,
+              m.deleted_by_sender_at, m.deleted_by_recipient_at, m.deleted_by_admin_at,
+              fa.tg_username AS from_tg, ta.tg_username AS to_tg
+       FROM mail_messages m
+       LEFT JOIN users fu ON fu.id = m.from_user_id LEFT JOIN users fa ON fa.id = COALESCE(fu.owner_user_id, fu.id)
+       LEFT JOIN users tu ON tu.id = m.to_user_id LEFT JOIN users ta ON ta.id = COALESCE(tu.owner_user_id, tu.id)
+       ${where} ORDER BY m.id DESC LIMIT 200`,
+      params
+    );
+    return res.json({ messages: rows });
+  } catch (e) {
+    console.error('[admin/mail] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+router.post('/mail/:id/delete', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  try {
+    const { rows } = await query('UPDATE mail_messages SET deleted_by_admin_at = now(), deleted_by_admin_id = $2 WHERE id = $1 AND deleted_by_admin_at IS NULL RETURNING id, from_addr, to_addr, subject', [id, req.user.uid]);
+    if (!rows.length) return res.status(404).json({ error: 'not_found' });
+    await logAction(req.user.uid, null, 'mail_delete', rows[0]);
+    return res.json({ ok: true });
+  } catch (e) {
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+
+// ────────────────────────────────────────────────────────────────
+// ПРЕДМЕТЫ: каталог и выдача персонажам (инвентарь — routes/inventory.js)
+// ────────────────────────────────────────────────────────────────
+router.get('/items', async (req, res) => {
+  try {
+    const { rows } = await query('SELECT * FROM item_types ORDER BY id DESC');
+    const log = await query(
+      `SELECT l.*, t.name AS item_name, g.full_name AS actor_character FROM inventory_log l
+       LEFT JOIN item_types t ON t.id = l.item_type_id LEFT JOIN gov_applications g ON g.persona_user_id = l.actor_id
+       ORDER BY l.id DESC LIMIT 60`);
+    return res.json({ items: rows, log: log.rows });
+  } catch (e) { return res.status(500).json({ error: 'server_error' }); }
+});
+router.post('/items', async (req, res) => {
+  if (!canManageMoney(req.user.role)) return res.status(403).json({ error: 'insufficient_role' });
+  const b = req.body || {};
+  const name = String(b.name || '').trim().slice(0, 60);
+  if (!name) return res.status(400).json({ error: 'name_required' });
+  try {
+    const { rows } = await query(
+      `INSERT INTO item_types (name, description, category, icon, color, stackable, max_stack, tradable)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [name, String(b.description || '').slice(0, 300), String(b.category || 'misc').slice(0, 30), String(b.icon || 'box').slice(0, 20),
+        /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#5e5ce6', b.stackable !== false, Math.max(1, Math.min(999, parseInt(b.maxStack, 10) || 99)), b.tradable !== false]
+    );
+    await logAction(req.user.uid, null, 'item_type_create', { id: rows[0].id, name });
+    return res.status(201).json({ item: rows[0] });
+  } catch (e) { return res.status(500).json({ error: 'server_error' }); }
+});
+/** POST /api/admin/items/:id/give { passport, quantity } — выдать предмет персонажу */
+router.post('/items/:id/give', async (req, res) => {
+  if (!canManageMoney(req.user.role)) return res.status(403).json({ error: 'insufficient_role' });
+  const typeId = parseInt(req.params.id, 10);
+  const qty = Math.max(1, Math.min(9999, parseInt(req.body?.quantity, 10) || 1));
+  const { pool } = require('../db/pool');
+  const inv = require('./inventory');
+  const client = await pool.connect();
+  try {
+    const t = await query('SELECT * FROM item_types WHERE id = $1', [typeId]);
+    if (!t.rows.length) return res.status(404).json({ error: 'item_not_found' });
+    const p = await query(`SELECT persona_user_id, full_name FROM gov_applications WHERE passport_number = $1 AND status = 'approved' AND deleted_at IS NULL`, [parseInt(req.body?.passport, 10)]);
+    if (!p.rows.length || !p.rows[0].persona_user_id) return res.status(404).json({ error: 'passport_not_found' });
+    const pid = Number(p.rows[0].persona_user_id);
+    await client.query('BEGIN');
+    const ok = await inv.putInto(client, 'character', pid, t.rows[0], qty);
+    if (!ok) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'no_space' }); }
+    await client.query(`INSERT INTO inventory_log (actor_id, action, item_type_id, quantity, to_kind, to_id) VALUES ($1, 'admin_give', $2, $3, 'character', $4)`, [req.user.uid, typeId, qty, pid]);
+    await client.query('COMMIT');
+    await logAction(req.user.uid, pid, 'item_give', { item: t.rows[0].name, qty });
+    require('../phoneNotify').deliver({ userId: pid, category: 'admin', app: 'inventory', title: 'Получен предмет', body: `${t.rows[0].name} × ${qty}`, botText: `<b>Получен предмет</b>\n${t.rows[0].name} × ${qty}` }).catch(() => {});
+    return res.json({ ok: true, character: p.rows[0].full_name });
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('[admin/items/give] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  } finally { client.release(); }
+});
+
 module.exports = router;
