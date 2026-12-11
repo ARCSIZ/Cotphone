@@ -43,12 +43,12 @@ async function sendWelcome(chatId, firstName) {
   const name = firstName ? `, ${firstName}` : '';
   await tgCall('sendMessage', {
     chat_id: chatId,
-    text: `Привет${name}! 👋\n\nНажми кнопку ниже, чтобы открыть приложение.`,
+    text: `Привет${name}!\n\nНажми кнопку ниже, чтобы открыть приложение.\nАнкету персонажа можно заполнить и здесь: /register\nПромокод: /promo КОД`,
     reply_markup: {
       inline_keyboard: [
         [
           {
-            text: '🚀 Открыть приложение',
+            text: 'Открыть приложение',
             web_app: { url: MINI_APP_URL },
           },
         ],
@@ -111,7 +111,11 @@ async function handleMeCommand(chatId, fromTgId) {
   }
 }
 
+let router = null;
+function getRouter() { return router || (router = require('./botRouter').create(tgCall)); }
+
 async function handleUpdate(update) {
+  if (update.callback_query) { await getRouter().onCallback(update.callback_query).catch((e) => console.error('[bot] callback failed:', e.message)); return; }
   const msg = update.message;
   if (!msg) return;
 
@@ -122,6 +126,8 @@ async function handleUpdate(update) {
   // Отвечаем на /start (в т.ч. /start с параметром вида /start payload)
   if (text === '/start' || text.startsWith('/start ')) {
     await sendWelcome(chatId, msg.from && msg.from.first_name);
+    // обязательная подписка: сразу показываем, на что подписаться
+    if (msg.chat.type === 'private' && msg.from) await getRouter().subscriptionGate(chatId, msg.from.id).catch(() => {});
     return;
   }
 
@@ -130,6 +136,9 @@ async function handleUpdate(update) {
     await handleMeCommand(chatId, msg.from && msg.from.id);
     return;
   }
+
+  // /register, /promo, /queue, /approve, /reject, ответы в анкете — botRouter.js
+  try { await getRouter().onMessage(msg); } catch (e) { console.error('[bot] message failed:', e.message); }
 }
 
 async function pollLoop() {

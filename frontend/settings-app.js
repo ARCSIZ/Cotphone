@@ -62,6 +62,7 @@
 
   // ── Иконки ──
   const I = {
+    gift: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3.5" y="9" width="17" height="11.5" rx="2" stroke="#fff" stroke-width="1.9"/><path d="M2.5 9h19M12 9v11.5M12 9c-1.5-3.8-6.5-4.2-6.5-1.4C5.5 9 12 9 12 9zm0 0c1.5-3.8 6.5-4.2 6.5-1.4C18.5 9 12 9 12 9z" stroke="#fff" stroke-width="1.9" stroke-linejoin="round"/></svg>',
     chev: '<svg width="8" height="14" viewBox="0 0 8 14" fill="none"><path d="M1.5 1.5l5 5.5-5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     back: '<svg width="12" height="20" viewBox="0 0 12 20" fill="none"><path d="M10 2L2 10l8 8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -130,6 +131,7 @@
           ${row({ act: 'go', v: 'action', icon: I.action, color: '#FF9F0A', label: 'Кнопка «Действие»', value: actionName(s.actionButton) })}
         </div>
         <div class="group">
+          ${row({ act: 'go', v: 'promo', icon: I.gift, color: '#34C759', label: 'Промокод' })}
           ${row({ act: 'go', v: 'about', icon: I.info, color: '#8E8E93', label: 'Об этом телефоне' })}
         </div>`;
       },
@@ -249,28 +251,36 @@
         if (!profile) return `<div class="group-foot" style="padding-top:20px">${profileState === 'error' ? 'Не удалось загрузить аккаунт. Проверьте соединение.' : 'Загрузка…'}</div>`;
         const p = profile;
         const chars = p.characters || [];
-        const charRows = chars.length
-          ? chars.map((c) => row({ act: 'char', v: c.id, label: c.fullName, value: c.passportNumber ? 'паспорт #' + c.passportNumber : null, right: (p.activeCharacter && p.activeCharacter.id === c.id) ? `<span class="check">${I.check}</span>` : '<span style="width:16px"></span>' })).join('')
-          : '';
+        const activeId = p.activeCharacter && p.activeCharacter.id;
+        const STATUS = { approved: '', pending: 'на рассмотрении', rejected: 'отклонена' };
+        const charRows = chars.map((c) => row({
+          act: 'char', v: c.id, label: c.fullName,
+          value: [c.passportNumber ? 'паспорт #' + c.passportNumber : null, STATUS[c.status] || null].filter(Boolean).join(' · ') || null,
+          right: c.id === activeId ? `<span class="check">${I.check}</span>` : '<span style="width:16px"></span>',
+        })).join('');
+        const canAdd = chars.length < (p.maxCharacters || 3);
+        const lockNote = p.locked === 'pending' ? 'Анкета этого персонажа на рассмотрении — его телефон откроется после одобрения.'
+          : p.locked === 'rejected' ? 'Анкета этого персонажа отклонена — исправьте её в USA.gov.' : '';
         return `<div class="acc-head">
             <div class="acc-av">${avatarHtml(96)}</div>
             <div class="acc-name">${esc(charName() || 'Нет персонажа')}</div>
-            <div class="acc-mail">${esc(p.email || 'Адрес Cotphone ID не задан')}</div>
+            <div class="acc-mail">${esc(p.locked ? 'Телефон заблокирован' : (p.email || 'Адрес Cotphone ID не задан'))}</div>
           </div>
-          ${chars.length ? `<div class="group-title">Персонаж</div><div class="group noicons">${charRows}</div>
-            <div class="group-foot">Имя и фото берутся из одобренной анкеты в USA.gov.</div>`
+          ${chars.length ? `<div class="group-title">Персонажи · ${chars.length} из ${p.maxCharacters || 3}</div>
+            <div class="group noicons">${charRows}${canAdd ? row({ act: 'opengov', label: 'Добавить персонажа' }) : ''}</div>
+            <div class="group-foot">${lockNote || 'У каждого персонажа свой телефон: рабочий стол, обои, кошелёк, Telegram, Instagram и уведомления. Нажмите на персонажа, чтобы переключиться.'}</div>`
           : `<div class="group noicons" style="margin-top:10px">${row({ act: 'opengov', label: 'Создать персонажа в USA.gov' })}</div>
             <div class="group-foot">Когда анкета будет одобрена, её ФИО и фото появятся здесь и в профиле.</div>`}
-          <div class="group-title">Почта Cotphone ID</div>
+          ${p.locked ? '' : `<div class="group-title">Почта Cotphone ID</div>
           <div class="group"><div class="email-row">
             <input id="emailLocal" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="30"
               value="${esc(p.emailLocal || '')}" placeholder="${esc(suggestEmail() || 'name')}"><span class="email-dom">@${esc(p.emailDomain)}</span>
           </div></div>
           <div class="group-foot" id="emailMsg">Латиница, цифры, точка и «_», от 3 до 30 символов.</div>
-          <div class="btn" data-act="saveemail">Сохранить почту</div>
+          <div class="btn" data-act="saveemail">Сохранить почту</div>`}
           <div class="group-title">Аккаунт</div>
           <div class="group noicons">
-            ${row({ static: true, label: 'Баланс', value: '$' + Number(p.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}
+            ${row({ static: true, label: 'Баланс персонажа', value: '$' + Number(p.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}
             ${row({ static: true, label: 'Telegram', value: p.tgUsername ? '@' + p.tgUsername : (p.tgName || '—') })}
             ${p.activeCharacter && p.activeCharacter.passportNumber ? row({ static: true, label: 'Паспорт', value: '#' + p.activeCharacter.passportNumber }) : ''}
           </div>`;
@@ -317,6 +327,16 @@
         return `<div class="group-title">Громкость</div>
           <div class="group"><div class="vol">${I.spkLow}<input type="range" min="0" max="16" step="1" value="${s.volume}" id="volRange">${I.spkHigh}</div></div>
           <div class="group-foot">Громкость также меняется боковыми кнопками телефона.</div>`;
+      },
+    },
+
+    promo: {
+      title: 'Промокод',
+      render() {
+        return `<div class="group-title">Введите промокод</div>
+          <div class="group noicons"><div class="row email-row"><input id="promoInput" style="text-transform:uppercase" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Например, PROMO2027"></div></div>
+          <div class="group-foot" id="promoMsg">Промокод активируется один раз на аккаунт. Награда придёт в кошелёк активного персонажа${charName() ? ' — ' + esc(charName()) : ''}.</div>
+          <div class="btn" data-act="redeempromo">Активировать</div>`;
       },
     },
 
@@ -417,8 +437,41 @@
         break;
       case 'setaction': update({ actionButton: v }); break;
       case 'notifsound': update({ notifSound: !s.notifSound }); break;
-      case 'char': patchProfile({ activeCharacterId: Number(v) }).catch(() => {}); break;
+      case 'char': {
+        // Смена персонажа перезапускает весь телефон (свой стол, соцсети, кошелёк)
+        const pc = window.parent && window.parent.PhoneCharacters;
+        if (pc) pc.switchTo(Number(v)).catch(() => {});
+        else patchProfile({ activeCharacterId: Number(v) }).catch(() => {});
+        break;
+      }
       case 'opengov': try { window.parent.postMessage({ type: 'open-app', app: 'gov' }, window.location.origin); } catch (er) { /* noop */ } break;
+      case 'redeempromo': {
+        const inp = document.getElementById('promoInput');
+        const msg = document.getElementById('promoMsg');
+        const code = (inp && inp.value || '').trim();
+        if (!code) { if (inp) inp.focus(); break; }
+        if (t.dataset.busy) break;
+        t.dataset.busy = '1'; t.style.opacity = '.6';
+        const ERR = {
+          promo_invalid: 'Такого промокода нет или срок его действия закончился.',
+          promo_already_used: 'Вы уже активировали этот промокод.',
+          promo_exhausted: 'Активации этого промокода закончились.',
+          promo_account_too_new: 'Этот промокод доступен только аккаунтам постарше.',
+          character_locked: 'Сначала выберите персонажа с одобренной анкетой.',
+          too_many_requests: 'Слишком много попыток. Подождите минуту.',
+          promo_blocked: 'Слишком много неверных кодов. Попробуйте через час.',
+        };
+        api('/api/promo/redeem', { method: 'POST', body: JSON.stringify({ code }) })
+          .then((r) => {
+            const parts = [r.rewardUsd > 0 ? '$' + Number(r.rewardUsd).toLocaleString('en-US') : null, r.rewardStars > 0 ? r.rewardStars + ' звёзд' : null].filter(Boolean).join(' и ');
+            if (msg) { msg.textContent = 'Готово: +' + parts + ' на кошелёк персонажа.'; msg.style.color = '#30D158'; }
+            if (inp) inp.value = '';
+            loadProfile();
+          })
+          .catch((er) => { if (msg) { msg.textContent = ERR[er.code] || 'Не удалось активировать. Проверьте соединение.'; msg.style.color = '#FF453A'; } })
+          .finally(() => { delete t.dataset.busy; t.style.opacity = ''; });
+        break;
+      }
       case 'saveemail': {
         const inp = document.getElementById('emailLocal');
         const msg = document.getElementById('emailMsg');

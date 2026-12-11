@@ -63,7 +63,7 @@ router.get('/my-transfer-id', requireAuth, async (req, res) => {
        FROM users u
        LEFT JOIN LATERAL (
          SELECT full_name, passport_number FROM gov_applications
-         WHERE user_id = u.id AND status = 'approved' AND deleted_at IS NULL
+         WHERE persona_user_id = u.id AND status = 'approved' AND deleted_at IS NULL
          ORDER BY submitted_at DESC LIMIT 1
        ) g ON true
        WHERE u.id = $1`,
@@ -155,12 +155,53 @@ router.get('/prices', requireAuth, async (req, res) => {
 // (так и просили: без персонажа показываем "как обычно ник", без фото).
 // ────────────────────────────────────────────────────────────────
 
+/**
+ * GET /api/wallet/forbes-orgs?kind=factions|businesses — топ-10 фракций или
+ * бизнесов по балансу (казна/касса) + владелец (персонаж и @username аккаунта).
+ */
+router.get('/forbes-orgs', requireAuth, async (req, res) => {
+  const kind = req.query.kind === 'businesses' ? 'businesses' : 'factions';
+  const table = kind === 'businesses' ? 'businesses' : 'factions';
+  const members = kind === 'businesses' ? 'business_members' : 'faction_members';
+  const fk = kind === 'businesses' ? 'business_id' : 'faction_id';
+  try {
+    const { rows } = await query(
+      `SELECT t.id, t.name, t.avatar_url, t.balance,
+              (SELECT count(*)::int FROM ${members} m WHERE m.${fk} = t.id) AS members,
+              g.full_name AS owner_character,
+              COALESCE(o.tg_username, u.tg_username) AS owner_username
+       FROM ${table} t
+       JOIN users u ON u.id = t.owner_id
+       LEFT JOIN users o ON o.id = u.owner_user_id
+       LEFT JOIN LATERAL (
+         SELECT full_name FROM gov_applications WHERE persona_user_id = u.id AND status = 'approved' AND deleted_at IS NULL LIMIT 1
+       ) g ON true
+       WHERE t.status = 'approved'
+       ORDER BY t.balance DESC, t.id ASC
+       LIMIT 10`
+    );
+    return res.json({
+      kind,
+      top: rows.map((r, i) => ({
+        rank: i + 1, id: Number(r.id), name: r.name, avatarUrl: r.avatar_url || null,
+        balance: Number(r.balance), members: r.members,
+        ownerCharacter: r.owner_character || null, ownerUsername: r.owner_username || null,
+      })),
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (e) {
+    console.error('[wallet/forbes-orgs] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
 /** GET /api/wallet/forbes-top10 — топ-10 по суммарному состоянию (USD + крипта в USD) */
 router.get('/forbes-top10', requireAuth, async (req, res) => {
   try {
     const [{ rows }, { prices }] = await Promise.all([
       query(
         `SELECT u.id AS user_id, u.tg_username, u.tg_first_name, u.tg_last_name,
+                COALESCE(o.tg_username, u.tg_username) AS owner_username,
                 w.usd_balance,
                 g.full_name, g.passport_number, g.photo_url,
                 COALESCE(
@@ -172,10 +213,12 @@ router.get('/forbes-top10', requireAuth, async (req, res) => {
          JOIN wallets w ON w.user_id = u.id
          LEFT JOIN LATERAL (
            SELECT full_name, passport_number, form_data->>'photo' AS photo_url FROM gov_applications
-           WHERE user_id = u.id AND status = 'approved' AND deleted_at IS NULL
+           WHERE persona_user_id = u.id AND status = 'approved' AND deleted_at IS NULL
            ORDER BY submitted_at DESC LIMIT 1
          ) g ON true
-         WHERE u.is_banned = FALSE`
+         LEFT JOIN users o ON o.id = u.owner_user_id
+         WHERE u.is_banned = FALSE AND COALESCE(o.is_banned, FALSE) = FALSE
+           AND g.full_name IS NOT NULL`  // в рейтинге только персонажи (у каждого свой кошелёк)
       ),
       getPrices(),
     ]);
@@ -203,7 +246,8 @@ router.get('/forbes-top10', requireAuth, async (req, res) => {
         displayName,
         passportNumber: r.passport_number || null,
         avatarUrl: hasCharacter ? (r.photo_url || null) : null, // без персонажа — без аватарки
-        username: r.tg_username || null, // настоящий Telegram @username — всегда, для всех
+        username: r.owner_username || null, // @username владельца аккаунта (чей это персонаж)
+        ownerUsername: r.owner_username || null,
       };
     });
 
@@ -358,7 +402,7 @@ router.get('/search', requireAuth, async (req, res) => {
        FROM users u
        LEFT JOIN LATERAL (
          SELECT full_name, passport_number, form_data->>'photo' AS photo_url FROM gov_applications
-         WHERE user_id = u.id AND status = 'approved' AND deleted_at IS NULL
+         WHERE persona_user_id = u.id AND status = 'approved' AND deleted_at IS NULL
          ORDER BY submitted_at DESC LIMIT 1
        ) g ON true
        WHERE u.id != $2
@@ -400,7 +444,7 @@ router.get('/resolve', requireAuth, async (req, res) => {
        FROM users u
        LEFT JOIN LATERAL (
          SELECT full_name, passport_number, form_data->>'photo' AS photo_url FROM gov_applications
-         WHERE user_id = u.id AND status = 'approved' AND deleted_at IS NULL
+         WHERE persona_user_id = u.id AND status = 'approved' AND deleted_at IS NULL
          ORDER BY submitted_at DESC LIMIT 1
        ) g ON true
        WHERE u.id = $1`,
@@ -459,7 +503,7 @@ router.post('/send', requireAuth, async (req, res) => {
 
     const recipientRes = await client.query(
       `SELECT u.id AS user_id, u.tg_username,
-              (SELECT full_name FROM gov_applications WHERE user_id = u.id AND status='approved' ORDER BY submitted_at DESC LIMIT 1) AS full_name
+              (SELECT full_name FROM gov_applications WHERE persona_user_id = u.id AND status = 'approved' ORDER BY submitted_at DESC LIMIT 1) AS full_name
        FROM users u WHERE u.id = $1`,
       [recipientUserId]
     );
@@ -525,7 +569,7 @@ router.post('/send', requireAuth, async (req, res) => {
         if (nr && nr.tg_id) {
           const senderRes = await query(
             `SELECT u.tg_username, u.tg_first_name, u.tg_last_name,
-                    (SELECT full_name FROM gov_applications WHERE user_id = u.id AND status='approved' ORDER BY submitted_at DESC LIMIT 1) AS full_name
+                    (SELECT full_name FROM gov_applications WHERE persona_user_id = u.id AND status = 'approved' ORDER BY submitted_at DESC LIMIT 1) AS full_name
              FROM users u WHERE u.id = $1`,
             [req.user.uid]
           );
@@ -812,7 +856,7 @@ router.get('/history', requireAuth, async (req, res) => {
        LEFT JOIN users u ON u.id = t.counterparty_id
        LEFT JOIN LATERAL (
          SELECT full_name, form_data->>'photo' AS photo_url FROM gov_applications
-         WHERE user_id = t.counterparty_id AND status = 'approved' AND deleted_at IS NULL
+         WHERE persona_user_id = t.counterparty_id AND status = 'approved' AND deleted_at IS NULL
          ORDER BY submitted_at DESC LIMIT 1
        ) g ON true
        WHERE t.user_id = $1
@@ -847,7 +891,7 @@ router.get('/transactions/:id', requireAuth, async (req, res) => {
        LEFT JOIN users u ON u.id = t.counterparty_id
        LEFT JOIN LATERAL (
          SELECT full_name, form_data->>'photo' AS photo_url FROM gov_applications
-         WHERE user_id = t.counterparty_id AND status = 'approved' AND deleted_at IS NULL
+         WHERE persona_user_id = t.counterparty_id AND status = 'approved' AND deleted_at IS NULL
          ORDER BY submitted_at DESC LIMIT 1
        ) g ON true
        WHERE t.id = $1 AND t.user_id = $2`,

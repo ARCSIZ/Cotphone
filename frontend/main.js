@@ -401,6 +401,15 @@ App.index = function() {
   const instagramCloseHint = document.getElementById('instagramCloseHint');
 
   let appTransitioning = false;
+  // Если внутри открытия/закрытия что-то бросит исключение, флаг раньше оставался true
+  // навсегда — и ни одно приложение больше не открывалось («телефон завис»).
+  // Сторож снимает блокировку сам, независимо от того, дошёл ли код до своего сброса.
+  let transitionGuard = null;
+  function lockTransition(){
+    appTransitioning = true;
+    clearTimeout(transitionGuard);
+    transitionGuard = setTimeout(() => { appTransitioning = false; }, 650);
+  }
 
   function ensureFrameLoaded(frameEl){
     if(!frameEl) return;
@@ -411,7 +420,7 @@ App.index = function() {
 
   const PRELOAD_STAGGER_MS = 250;
   function preloadAllApps(){
-    const frameIds = ['vpnFrame', 'walletFrame', 'telegramFrame', 'govFrame', 'mapFrame', 'adminFrame', 'instagramFrame', 'forbesFrame', 'darknetFrame', 'businessFrame', 'settingsFrame'];
+    const frameIds = ['vpnFrame', 'walletFrame', 'telegramFrame', 'govFrame', 'mapFrame', 'adminFrame', 'instagramFrame', 'forbesFrame', 'darknetFrame', 'businessFrame', 'settingsFrame', 'mailFrame', 'inventoryFrame'];
     frameIds.forEach((id, i) => {
       setTimeout(() => {
         ensureFrameLoaded(document.getElementById(id));
@@ -427,7 +436,12 @@ App.index = function() {
   function openApp(which){
     if(appTransitioning) return;
     if(maintenanceModeActive) return; // тех. работы: обычным юзерам приложения недоступны
-    appTransitioning = true;
+    // Анкета активного персонажа не одобрена — телефон заблокирован (кроме USA.gov и Настроек)
+    if(window.PhoneCharacters && window.PhoneCharacters.isLocked() && !window.PhoneCharacters.isAllowedWhenLocked(which)){
+      window.PhoneCharacters.flashLock();
+      return;
+    }
+    lockTransition();
     if(which === 'telegram'){
       const frameEl = document.getElementById('telegramFrame');
       ensureFrameLoaded(frameEl);
@@ -482,6 +496,12 @@ App.index = function() {
       notifyAppOpened(frameEl);
       document.getElementById('businessContainer').classList.add('open');
       setTimeout(updateClock, 60);
+    } else if(GENERIC_APPS.includes(which)){
+      // Новые приложения (Почта, Инвентарь): контейнер <id>Container, фрейм <id>Frame
+      const frameEl = document.getElementById(which + 'Frame');
+      ensureFrameLoaded(frameEl);
+      notifyAppOpened(frameEl);
+      document.getElementById(which + 'Container').classList.add('open');
     } else if(which === 'settings'){
       const frameEl = document.getElementById('settingsFrame');
       ensureFrameLoaded(frameEl);
@@ -498,55 +518,55 @@ App.index = function() {
   }
   function closeApp(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     appContainer.classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeTelegram(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     telegramContainer.classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeGov(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     govContainer.classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeAdmin(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     adminContainer.classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeMap(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     document.getElementById('mapContainer').classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeInstagram(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     instagramContainer.classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeForbes(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     document.getElementById('forbesContainer').classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeVpn(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     document.getElementById('vpnContainer').classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeDarknet(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     document.getElementById('darknetContainer').classList.remove('open');
     const frameEl = document.getElementById('darknetFrame');
     if(frameEl && frameEl.contentWindow){
@@ -556,13 +576,28 @@ App.index = function() {
   }
   function closeBusiness(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     document.getElementById('businessContainer').classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
+  const GENERIC_APPS = ['mail', 'inventory'];
+  function closeGenericApp(which){
+    if(appTransitioning) return;
+    lockTransition();
+    document.getElementById(which + 'Container').classList.remove('open');
+    setTimeout(() => { appTransitioning = false; }, 500);
+  }
+  document.querySelectorAll('[data-generic-close]').forEach((hint) => {
+    const which = hint.getAttribute('data-generic-close');
+    hint.addEventListener('click', () => closeGenericApp(which));
+    let sy = 0, drag = false;
+    hint.addEventListener('touchstart', e => { drag = true; sy = e.touches[0].clientY; }, {passive:true});
+    hint.addEventListener('touchmove', e => { if(drag && sy - e.touches[0].clientY > 60){ closeGenericApp(which); drag = false; } }, {passive:true});
+    hint.addEventListener('touchend', () => { drag = false; });
+  });
   function closeSettings(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     document.getElementById('settingsContainer').classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
@@ -1220,7 +1255,7 @@ App.walletApp = function() {
           <div class="send-result-name">${escapeHtml(u.displayName)}</div>
           <div class="send-result-sub">${escapeHtml(subParts.join(' · '))}</div>
         </div>
-        <div class="clear-btn" onclick="clearSendRecipient()">✕</div>
+        <div class="clear-btn" onclick="clearSendRecipient()"></div>
       </div>`;
 
     input.style.display = 'none';
@@ -1312,10 +1347,10 @@ App.walletApp = function() {
       saveNotifSetting(serverKey, next);
       if(next){
         const msg = key === 'notifyIn'
-          ? '🔔 Уведомления о переводах включены — вы получите их в Telegram'
+          ? 'Уведомления о переводах включены — вы получите их в Telegram'
           : key === 'notifyPrice'
-            ? '🔔 Оповещения о курсе включены — вы получите их в Telegram'
-            : '🔔 Уведомления о сообщениях включены — вы получите их в Telegram';
+            ? 'Оповещения о курсе включены — вы получите их в Telegram'
+            : 'Уведомления о сообщениях включены — вы получите их в Telegram';
         showToastMsg(msg);
       }
       return;
@@ -2491,6 +2526,7 @@ App.telegramApp = function() {
     ws.onmessage = (e) => {
       let msg;
       try{ msg = JSON.parse(e.data); }catch(ex){ return; }
+      if(window.TGX_onWS && window.TGX_onWS(msg)) return;
 
       if(msg.type === 'auth_ok') {
         console.log('[ws] authenticated as', msg.userId);
@@ -2504,6 +2540,9 @@ App.telegramApp = function() {
           chat.last_photo = msg.message.photo_url;
           chat.last_sent_at = msg.message.sent_at;
           chat.last_sender_id = msg.message.sender_id;
+          chat.last_sender_name = msg.message.sender_name;
+          chat.last_voice = !!msg.message.voice_url;
+          chat.last_system = !!msg.message.system;
 
           if(msg.message.sender_id !== (myProfile && myProfile.user_id) && Number(activeChatId) !== Number(msg.chatId)){
             chat.unread_count = (parseInt(chat.unread_count) || 0) + 1;
@@ -2656,19 +2695,22 @@ App.telegramApp = function() {
     const unread = parseInt(c.unread_count) || 0;
 
     let previewText = '';
+    const bodyText = c.last_text || (c.last_photo ? 'Фото' : (c.last_voice ? 'Голосовое сообщение' : ''));
     if(c.last_system) previewText = c.last_text || '';
-    else if(c.last_photo && !c.last_text) previewText = '📷 Фото';
-    else if(c.last_sender_id === (myProfile && myProfile.user_id)) previewText = 'Вы: ' + (c.last_text || '📷 Фото');
-    else previewText = c.last_text || (c.last_photo ? '📷 Фото' : '');
+    else if(c.last_sender_id === (myProfile && myProfile.user_id)) previewText = 'Вы: ' + bodyText;
+    else if(c.kind === 'group' && c.last_sender_name) previewText = c.last_sender_name + ': ' + bodyText;
+    else previewText = bodyText;
+    if(!c.last_sent_at && c.kind === 'group') previewText = (c.members_count || 0) + ' участников';
 
-    const avStyle = avatarStyle(c.other_avatar, c.other_name, c.other_user_id);
+    const avStyle = avatarStyle(c.other_avatar, c.other_name, c.other_user_id ?? c.chat_id);
     const timeText = fmtTime(c.last_sent_at);
 
     if(isNew){
       const badgeHtml = unread > 0 ? `<div class="badge">${unread > 99 ? '99+' : unread}</div>` : '';
       const nftBadgeHtml = c.other_has_nft ? `<span class="chat-nft-badge">${nftBadgeIconSvg(c.other_nft_model_slug, modelDataUrlFromCache(c.other_nft_model_slug))}</span>` : '';
       div.innerHTML = `
-        <div class="avatar${isOnline?' avatar-online':''}" style="${avStyle}">${avatarHtml(c.other_avatar, c.other_name, c.other_user_id)}</div>
+        <div class="tg-check"></div>
+        <div class="avatar${isOnline?' avatar-online':''}${c.kind === 'group' ? ' avatar-group' : ''}" style="${avStyle}">${avatarHtml(c.other_avatar, c.other_name, c.other_user_id ?? c.chat_id)}</div>
         <div class="chat-main">
           <div class="chat-row1">
             <div class="chat-name-wrap"><div class="chat-name">${escapeHtml(c.other_name)}</div>${nftBadgeHtml}</div>
@@ -2687,7 +2729,7 @@ App.telegramApp = function() {
       avatarEl.classList.toggle('avatar-online', !!isOnline);
       avatarEl.setAttribute('style', avStyle);
 
-      const wantHtml = avatarHtml(c.other_avatar, c.other_name, c.other_user_id);
+      const wantHtml = avatarHtml(c.other_avatar, c.other_name, c.other_user_id ?? c.chat_id);
       if(avatarEl._lastAvatarHtml !== wantHtml){
         avatarEl.innerHTML = wantHtml;
         avatarEl._lastAvatarHtml = wantHtml;
@@ -2729,10 +2771,13 @@ App.telegramApp = function() {
   function renderChats(){
     const list = document.getElementById('chatsList');
     const empty = document.getElementById('chatsEmpty');
+    // Архив и прочие режимы списка задаёт telegram-plus.js (TGX_filter)
+    const visibleChats = chatsCache.filter(c => window.TGX_filter ? window.TGX_filter(c) : !c.archived);
 
-    if(!chatsCache.length){
+    if(!visibleChats.length){
       Array.from(list.querySelectorAll('.chat-item')).forEach(el => el.remove());
       empty.style.display = 'block';
+      if(window.TGX_afterRenderChats) window.TGX_afterRenderChats();
       return;
     }
     empty.style.display = 'none';
@@ -2743,11 +2788,12 @@ App.telegramApp = function() {
     const frag = document.createDocumentFragment();
     let newRowIndex = 0;
 
-    chatsCache.forEach((c) => {
+    const onChatClick = (c, div) => () => (window.TGX_onChatClick ? window.TGX_onChatClick(c, div) : openChat(c));
+    visibleChats.forEach((c) => {
       let div = existingEls.get(String(c.chat_id));
       if(div){
         buildChatItemContent(div, c, false);
-        div.onclick = () => openChat(c);
+        div.onclick = onChatClick(c, div);
         existingEls.delete(String(c.chat_id));
       } else {
 
@@ -2756,7 +2802,7 @@ App.telegramApp = function() {
         div.dataset.chatId = c.chat_id;
         div.style.animationDelay = (newRowIndex * 0.025) + 's';
         newRowIndex++;
-        div.onclick = () => openChat(c);
+        div.onclick = onChatClick(c, div);
         buildChatItemContent(div, c, true);
       }
       frag.appendChild(div);
@@ -2771,6 +2817,7 @@ App.telegramApp = function() {
     if(orderChanged){
       list.appendChild(frag);
     }
+    if(window.TGX_afterRenderChats) window.TGX_afterRenderChats();
   }
 
   async function openChat(chatOrData) {
@@ -2791,8 +2838,9 @@ App.telegramApp = function() {
     hasOlderMessages = false;
 
     const avEl = document.getElementById('chatHeaderAvatar');
-    avEl.style.cssText = 'background:' + (other.other_avatar ? '' : colorForId(other.other_user_id)) + ';';
-    avEl.innerHTML = avatarHtml(other.other_avatar, other.other_name, other.other_user_id, 36);
+    avEl.style.cssText = 'background:' + (other.other_avatar ? '' : colorForId(other.other_user_id ?? chatId)) + ';';
+    avEl.innerHTML = avatarHtml(other.other_avatar, other.other_name, other.other_user_id ?? chatId, 36);
+    if(window.TGX_onOpenChat) window.TGX_onOpenChat(chatId, other);
     document.getElementById('chatHeaderName').textContent = other.other_name || other.other_handle || '—';
     const headerNftBadge = document.getElementById('chatHeaderNftBadge');
     if(headerNftBadge){
@@ -2825,6 +2873,12 @@ App.telegramApp = function() {
 
   function updateChatHeaderStatus(){
     const st = document.getElementById('chatHeaderStatus');
+    if(activeChatOther && activeChatOther.kind === 'group'){
+      const n = parseInt(activeChatOther.members_count, 10) || 0;
+      st.textContent = n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'участник' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'участника' : 'участников'));
+      st.className = 'chat-header-status offline';
+      return;
+    }
     if(activeChatOther && activeChatOther.other_online){
       st.textContent = 'в сети'; st.className = 'chat-header-status';
     } else {
@@ -2918,21 +2972,57 @@ App.telegramApp = function() {
     await loadMessages(activeChatId, oldestMsgId);
   }
 
+  // Цвета имён участников в группах (как в Telegram)
+  const NAME_COLORS = ['#e17076','#7bc862','#e5ca77','#65aadd','#a695e7','#ee7aae','#6ec9cb','#faa774'];
+  function voiceBars(seed, n){
+    let x = Number(seed) || 7, out = '';
+    for(let i = 0; i < n; i++){ x = (x * 9301 + 49297) % 233280; out += `<i style="height:${22 + Math.round((x / 233280) * 78)}%"></i>`; }
+    return out;
+  }
+  function fmtDur(sec){ sec = Math.max(0, Math.round(sec || 0)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
   function buildMessageEl(m, isNew){
     const isMine = m.sender_id === (myProfile && myProfile.user_id);
     const wrap = document.createElement('div');
-    wrap.className = 'msg-wrap ' + (isMine ? 'out' : 'in') + (isNew ? ' new-msg' : '');
     wrap.dataset.msgId = m.id;
+    wrap._msg = m;
+
+    if(m.system){
+      wrap.className = 'msg-wrap sys' + (isNew ? ' new-msg' : '');
+      wrap.innerHTML = `<div class="msg-system"><span>${escapeHtml(m.text || '')}</span></div>`;
+      return wrap;
+    }
+    wrap.className = 'msg-wrap ' + (isMine ? 'out' : 'in') + (isNew ? ' new-msg' : '');
 
     const timeStr = m.sent_at ? fmtTime(m.sent_at) : nowTime();
     const checkmarks = isMine ? checkmarkSvg(!!m.read_at) : '';
+    const isGroup = activeChatOther && activeChatOther.kind === 'group';
+    const sender = (!isMine && isGroup && m.sender_name)
+      ? `<div class="msg-sender" style="color:${NAME_COLORS[(Number(m.sender_id) || 0) % NAME_COLORS.length]}">${escapeHtml(m.sender_name)}</div>` : '';
+    const fwd = m.fwd_name ? `<div class="msg-fwd">Переслано от <b>${escapeHtml(m.fwd_name)}</b></div>` : '';
+    let reply = '';
+    if(m.reply_to_id){
+      const rt = m.reply_deleted ? 'Удалённое сообщение' : (m.reply_text || (m.reply_photo ? 'Фото' : (m.reply_voice ? 'Голосовое сообщение' : '')));
+      reply = `<div class="msg-reply" data-reply-to="${m.reply_to_id}"><b>${escapeHtml(m.reply_sender_name || 'Сообщение')}</b><span>${escapeHtml(rt)}</span></div>`;
+    }
+    const meta = `<div class="msg-meta">${m.edited_at ? '<span class="msg-edited">изм.</span>' : ''}<span class="msg-time">${timeStr}</span>${checkmarks}</div>`;
 
-    if(m.photo_url){
+    if(m.voice_url){
+      const src = m.voice_url.startsWith('/') ? API_BASE + m.voice_url : m.voice_url;
+      wrap.innerHTML = `<div class="bubble bubble-voice">${sender}${fwd}${reply}
+        <div class="voice" data-voice-src="${escapeHtml(src)}" data-voice-dur="${m.voice_duration || 0}">
+          <button type="button" class="voice-play" aria-label="Воспроизвести"><svg class="i-play" width="16" height="18" viewBox="0 0 16 18"><path d="M2 1.5v15l13-7.5z" fill="currentColor"/></svg><svg class="i-pause" width="14" height="16" viewBox="0 0 14 16"><rect x="1" y="1" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="9" y="1" width="4" height="14" rx="1.2" fill="currentColor"/></svg></button>
+          <div class="voice-body"><div class="voice-wave">${voiceBars(m.id, 28)}<div class="voice-prog"></div></div><span class="voice-dur">${fmtDur(m.voice_duration)}</span></div>
+        </div>${meta}</div>`;
+    } else if(m.photo_url){
       const photoSrc = m.photo_url.startsWith('/') ? API_BASE + m.photo_url : m.photo_url;
-      wrap.innerHTML = `<div class="bubble-photo"><img src="${photoSrc}" alt="Фото" loading="lazy"></div>`;
+      if(m.text || sender || fwd || reply){
+        wrap.innerHTML = `<div class="bubble bubble-media">${sender}${fwd}${reply}<div class="bubble-photo inner"><img src="${photoSrc}" alt="Фото" loading="lazy"></div>${m.text ? `<span class="bubble-text">${escapeHtml(m.text)}</span>` : ''}${meta}</div>`;
+      } else {
+        wrap.innerHTML = `<div class="bubble-photo"><img src="${photoSrc}" alt="Фото" loading="lazy"><div class="photo-meta">${m.edited_at ? 'изм. ' : ''}${timeStr}${checkmarks}</div></div>`;
+      }
     } else {
       const text = escapeHtml(m.text || '');
-      wrap.innerHTML = `<div class="bubble${m.system?' tg':''}"><span class="bubble-text">${text}</span><div class="msg-meta"><span class="msg-time">${timeStr}</span>${checkmarks}</div></div>`;
+      wrap.innerHTML = `<div class="bubble">${sender}${fwd}${reply}<span class="bubble-text">${text}</span>${meta}</div>`;
     }
     return wrap;
   }
@@ -2970,6 +3060,10 @@ App.telegramApp = function() {
     const input = document.getElementById('msgInput');
     const text = input.value.trim();
     if(!text || !activeChatId) return;
+    // Режим редактирования / ответа — telegram-plus.js
+    if(window.TGX_beforeSend && window.TGX_beforeSend(text)) return;
+    const replyToId = window.TGX_replyTo || null;
+    if(window.TGX_afterSend) window.TGX_afterSend();
 
     const sendBtn = document.querySelector('.msg-circle-btn');
     if(sendBtn){ sendBtn.classList.remove('pulse'); void sendBtn.offsetWidth; sendBtn.classList.add('pulse'); }
@@ -2996,7 +3090,7 @@ App.telegramApp = function() {
       try {
         const data = await apiRequest('/api/telegram/chats/' + chatIdAtSend + '/messages', {
           method: 'POST',
-          body: { text },
+          body: { text, replyToId: replyToId || undefined },
         });
         if(data.message.id != null) renderedMsgIds.add(data.message.id);
 
@@ -3943,7 +4037,7 @@ App.telegramApp = function() {
               <div class="buy-gift-sub">${subText}</div>
             </div>
             <button class="buy-gift-btn" ${soldOut ? 'disabled' : ''} onclick="confirmBuyGift('${item.id}')">
-              ${soldOut ? 'Продано' : `⭐ ${item.priceStars.toLocaleString('ru-RU')}`}
+              ${soldOut ? 'Продано' : `<svg width="12" height="12" viewBox="0 0 24 24" style="vertical-align:-1px;margin-right:3px" fill="#FFC53D"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg>${item.priceStars.toLocaleString('ru-RU')}`}
             </button>
           </div>`;
       }).join('') || '<div style="padding:20px;text-align:center;color:var(--text-secondary);">Пока нет доступных подарков</div>';
@@ -3977,6 +4071,7 @@ App.telegramApp = function() {
 
   function openOtherProfile(){
     if(!activeChatOther) return;
+    if(activeChatOther.kind === 'group'){ if(window.TGX_openGroupInfo) window.TGX_openGroupInfo(); return; }
     const o = activeChatOther;
 
     const heroPhoto = document.getElementById('opHeroPhoto');
@@ -4456,6 +4551,19 @@ App.telegramApp = function() {
   window.submitOnboard = submitOnboard;
   window.toggleDarkMode = toggleDarkMode;
   window.toggleWearCurrentGift = toggleWearCurrentGift;
+
+  // Мост для telegram-plus.js (редизайн списка чатов, меню сообщений, группы, голосовые)
+  window.TGX = {
+    get chats(){ return chatsCache; }, set chats(v){ chatsCache = v; },
+    get me(){ return myProfile; }, get activeChatId(){ return activeChatId; }, get activeChat(){ return activeChatOther; },
+    get token(){ return AUTH_TOKEN; }, API_BASE,
+    api: apiRequest, renderChats, loadChats, openChat, showToast, navigate, goBack, fmtTime, fmtDur,
+    avatarHtml, avatarStyle, colorForId, initialsFor, buildMessageEl, appendIncomingMessage, renderedMsgIds,
+    sendWS: (o) => { if(ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); },
+    autoGrowInput, compressImage, uploadImage, updateChatHeaderStatus, syncActiveChatMessages, showProfile, showNewChat,
+    openChatByHandle,
+  };
+  window.dispatchEvent(new Event('tgx-ready'));
 };
 
 App.instagramApp = function() {
@@ -4873,7 +4981,7 @@ App.instagramApp = function() {
       '<div class="post-actions">' +
         '<div class="pa-btn' + (p.liked_by_me ? ' liked' : '') + '" data-action="like" data-pid="' + p.id + '">' + (p.liked_by_me ? SVG_HEART_FILLED : SVG_HEART_OUTLINE) + '</div>' +
         '<div class="pa-btn" data-action="comment" data-pid="' + p.id + '">' + SVG_COMMENT + '</div>' +
-        '<div class="pa-btn" data-action="share">' + SVG_SHARE + '</div>' +
+        '<div class="pa-btn" data-action="share" data-pid="' + p.id + '">' + SVG_SHARE + '</div>' +
       '</div>' +
       '<div class="post-likes" data-role="likes">Нравится: ' + fmtCount(p.like_count) + '</div>' +
       '<div class="post-views" data-role="views">' + fmtViews(p.view_count) + '</div>' +
@@ -5069,7 +5177,7 @@ App.instagramApp = function() {
     }
     if(action === 'like' && post){ toggleLike(post, false); return; }
     if(action === 'comment' && post){ openPostDetail(post); return; }
-    if(action === 'share'){ toast('Отправка недоступна'); return; }
+    if(action === 'share'){ if(window.IGX_share && post){ window.IGX_share(post); } return; }
     if(action === 'cap-more'){
       const capEl = el.closest('.post-caption');
       const card = el.closest('.post-card');
@@ -5895,6 +6003,12 @@ App.instagramApp = function() {
       else if(baseTab === 'profile' && overlayStack.length === 0) loadMyPosts(true);
     }
   });
+  // Мост для instagram-plus.js (Direct, «поделиться»)
+  window.IGX = {
+    api: apiRequest, toast, openUserProfile, findPost, escapeHtml,
+    get me(){ return myProfile; }, get currentUserId(){ return currentUserId; },
+  };
+  window.dispatchEvent(new Event('igx-ready'));
 };
 
 App.darknetApp = function() {
@@ -6137,7 +6251,22 @@ App.darknetApp = function() {
   ];
   function catLabel(id){ return (CATEGORIES.find(c => c.id === id) || CATEGORIES[0]).label; }
 
+  // Мост для darknet-plus.js (Форум / Бизнес)
+  window.DNX = {
+    async api(path, opts = {}){
+      if(!AUTH_TOKEN) await ensureAuth();
+      const r = await fetch(API_BASE + path, { method: opts.method || 'GET', headers: { 'Authorization': 'Bearer ' + AUTH_TOKEN, ...(opts.body ? { 'Content-Type': 'application/json' } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+      const d = await r.json().catch(() => ({}));
+      if(!r.ok){ const e = new Error(d.error || ('http_' + r.status)); e.data = d; e.status = r.status; throw e; }
+      return d;
+    },
+    toast: (m) => showToast(m), fmtUsd: (n) => fmtUsd(n), esc: (x) => escapeHtml(x),
+  };
   function switchTab(which){
+    // универсально: вкладки с data-tab (Форум, Бизнес) из darknet-plus.js
+    document.querySelectorAll('.header-tab[data-tab]').forEach((t) => t.classList.toggle('active', t.dataset.tab === which));
+    document.querySelectorAll('.view[data-view]').forEach((v) => v.classList.toggle('active', v.dataset.view === which));
+    if(typeof window.DNX_onTab === 'function') window.DNX_onTab(which);
     document.getElementById('tabMarket').classList.toggle('active', which === 'market');
     document.getElementById('tabMine').classList.toggle('active', which === 'mine');
     const tabGangsEl = document.getElementById('tabGangs');
@@ -6147,7 +6276,7 @@ App.darknetApp = function() {
     const viewGangsEl = document.getElementById('viewGangs');
     if(viewGangsEl) viewGangsEl.classList.toggle('active', which === 'gangs');
     const fabEl = document.getElementById('fabAdd');
-    if(fabEl) fabEl.classList.toggle('gx-hidden', which === 'gangs');
+    if(fabEl) fabEl.classList.toggle('gx-hidden', which !== 'market' && which !== 'mine');
     if(which === 'mine') fetchMine();
     if(which === 'gangs') renderGangs();
   }
@@ -7510,7 +7639,8 @@ App.adminPanelApp = function() {
     currentView = view;
     document.querySelectorAll('.view').forEach(v => v.style.display = 'none');
     document.getElementById('view-' + view).style.display = 'block';
-    document.getElementById('navViewTitle').textContent = VIEW_TITLES[view] || 'Админ';
+    const extra = window.AdminViews && window.AdminViews[view];
+    document.getElementById('navViewTitle').textContent = VIEW_TITLES[view] || (extra && extra.title) || 'Админ';
     document.querySelectorAll('.side-menu-item').forEach(item => {
       item.classList.toggle('active', item.dataset.view === view);
     });
@@ -7524,7 +7654,12 @@ App.adminPanelApp = function() {
     else if(view === 'darknet') renderDarknetListings();
     else if(view === 'log') renderLog();
     else if(view === 'maintenance') loadMaintenanceView();
+    else if(extra && extra.render) extra.render();
   }
+  // Доп. разделы админки (admin-extra.js: промокоды, почта, переписки, форум)
+  window.__adminSwitchView = switchView;
+  window.__adminApi = apiRequest;
+  window.__adminPerms = () => MY_PERMS;
 
   // ── Тех. работы ────────────────────────────────────────────────
   // Доступно только тех. админу и владельцам (тот же набор ролей, что и
@@ -7676,8 +7811,8 @@ App.adminPanelApp = function() {
   function buildPlayerCardHtml(p){
     const roleTag = p.role && p.role !== 'user' ? `<span class="role-badge ${p.role}">${escapeHtml(ROLE_LABELS[p.role]||p.role)}</span>` : '';
     const bannedTag = p.is_banned ? `<span class="banned-tag">БАН</span>` : '';
-    const flagTag = p.flagged ? `<span class="banned-tag" style="color:var(--amber); background:rgba(255,180,60,0.12); border-color:rgba(255,180,60,0.3);">🚩 КОНТРОЛЬ</span>` : '';
-    const presidentTag = p.is_president ? `<span class="banned-tag" style="color:#E8B93B; background:rgba(232,185,59,0.12); border-color:rgba(232,185,59,0.3);">🏛 ПРЕЗИДЕНТ</span>` : '';
+    const flagTag = p.flagged ? `<span class="banned-tag" style="color:var(--amber); background:rgba(255,180,60,0.12); border-color:rgba(255,180,60,0.3);">КОНТРОЛЬ</span>` : '';
+    const presidentTag = p.is_president ? `<span class="banned-tag" style="color:#E8B93B; background:rgba(232,185,59,0.12); border-color:rgba(232,185,59,0.3);">ПРЕЗИДЕНТ</span>` : '';
     return `<div class="player-card-top">
       <div class="player-avatar">${p.character_photo ? `<img src="${escapeHtml(photoSrc(p.character_photo))}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" onerror="this.parentElement.textContent=${jsAttrStr(playerInitials(p))};">` : escapeHtml(playerInitials(p))}</div>
       <div class="player-info">
@@ -7742,11 +7877,20 @@ App.adminPanelApp = function() {
         <div class="money-presets">
           ${MONEY_PRESETS.map(v => `<button class="money-preset-btn ${v<0?'neg':''}" data-preset="${v}">${v>0?'+':''}${v}</button>`).join('')}
         </div>
+        <select id="moneyCharSelect" class="log-filter-select" style="width:100%;margin-top:10px;"><option value="">Загрузка персонажей…</option></select>
         <div class="inline-form">
           <input type="number" id="moneyAmountInput" placeholder="Сумма, например 100 или -50" inputmode="decimal">
           <button id="moneyApplyBtn">Применить</button>
         </div>`;
       const amountInput = document.getElementById('moneyAmountInput');
+      // Деньги идут в кошелёк выбранного персонажа (у каждого свой телефон)
+      const charSel = document.getElementById('moneyCharSelect');
+      apiRequest(`/api/admin/users/${userId}/characters`).then(d => {
+        const list = (d.characters || []).filter(c => c.personaUserId);
+        charSel.innerHTML = list.length
+          ? list.map(c => `<option value="${c.personaUserId}">${escapeHtml(c.fullName)} · $${Number(c.balance||0).toFixed(2)}${(c.businesses||[]).length ? ' · бизнесов: ' + c.businesses.length : ''}</option>`).join('')
+          : '<option value="">Нет одобренных персонажей — кошелёк аккаунта</option>';
+      }).catch(() => { charSel.innerHTML = '<option value="">Кошелёк аккаунта</option>'; });
       moneyZone.querySelectorAll('[data-preset]').forEach(btn => {
 
         btn.addEventListener('click', () => { amountInput.value = btn.dataset.preset; amountInput.focus(); });
@@ -7760,7 +7904,10 @@ App.adminPanelApp = function() {
         if(btn.disabled) return;
         btn.disabled = true;
         try{
-          const res = await apiRequest(`/api/admin/users/${userId}/adjust-balance`, { method:'POST', body:{ amount } });
+          const pick = document.getElementById('moneyCharSelect');
+          const personaUserId = pick && pick.value ? parseInt(pick.value, 10) : undefined;
+          const res = await apiRequest(`/api/admin/users/${userId}/adjust-balance`, { method:'POST', body:{ amount, personaUserId } });
+          if (pick && pick.selectedOptions[0]) pick.selectedOptions[0].textContent = pick.selectedOptions[0].textContent.replace(/\$[\d.,]+/, '$' + Number(res.newBalance).toFixed(2));
           showToast(amount > 0 ? `Начислено $${amount}` : `Списано $${Math.abs(amount)}`);
           p.usd_balance = res.newBalance;
           document.getElementById('playerSheetBalance').textContent = '$' + Number(res.newBalance).toFixed(2);
@@ -7868,7 +8015,7 @@ App.adminPanelApp = function() {
     const flagZone = document.getElementById('playerFlagZone');
     if(p.flagged){
       flagZone.innerHTML = `
-        <div class="hero-desc" style="margin-top:18px; margin-bottom:0;">🚩 На контроле${p.flag_note ? ': ' + escapeHtml(p.flag_note) : ''}</div>
+        <div class="hero-desc" style="margin-top:18px; margin-bottom:0;">На контроле${p.flag_note ? ': ' + escapeHtml(p.flag_note) : ''}</div>
         <div class="action-grid" style="grid-template-columns:1fr; margin-top:10px;">
           <button class="action-tile" id="unflagBtn">Снять с контроля</button>
         </div>`;
@@ -8058,20 +8205,20 @@ App.adminPanelApp = function() {
           <div class="audit-stat"><b>${s.total_actions}</b><span>всего действий</span></div>
         </div>
         ${auditSection(`Анкеты персонажей (просмотрено: ${totalCharacters})`, `
-          <div class="audit-row"><span>✅ Одобрено</span><span class="audit-row-time" style="color:var(--green);">${s.characters_approved}</span></div>
-          <div class="audit-row"><span>❌ Отклонено</span><span class="audit-row-time" style="color:var(--red);">${s.characters_rejected}</span></div>
-          <div class="audit-row"><span>🗑 Удалено персонажей</span><span class="audit-row-time">${s.characters_deleted}</span></div>
+          <div class="audit-row"><span>Одобрено</span><span class="audit-row-time" style="color:var(--green);">${s.characters_approved}</span></div>
+          <div class="audit-row"><span>Отклонено</span><span class="audit-row-time" style="color:var(--red);">${s.characters_rejected}</span></div>
+          <div class="audit-row"><span>Удалено персонажей</span><span class="audit-row-time">${s.characters_deleted}</span></div>
         `)}
         ${auditSection(`Заявки на фракции (просмотрено: ${totalFactions})`, `
-          <div class="audit-row"><span>✅ Одобрено</span><span class="audit-row-time" style="color:var(--green);">${s.factions_approved}</span></div>
-          <div class="audit-row"><span>❌ Отклонено</span><span class="audit-row-time" style="color:var(--red);">${s.factions_rejected}</span></div>
-          <div class="audit-row"><span>🗑 Расформировано</span><span class="audit-row-time">${s.factions_deleted}</span></div>
+          <div class="audit-row"><span>Одобрено</span><span class="audit-row-time" style="color:var(--green);">${s.factions_approved}</span></div>
+          <div class="audit-row"><span>Отклонено</span><span class="audit-row-time" style="color:var(--red);">${s.factions_rejected}</span></div>
+          <div class="audit-row"><span>Расформировано</span><span class="audit-row-time">${s.factions_deleted}</span></div>
         `)}
         ${auditSection('Прочее', `
-          <div class="audit-row"><span>🚫 Банов</span><span class="audit-row-time">${s.bans}</span></div>
-          <div class="audit-row"><span>✅ Разбанов</span><span class="audit-row-time">${s.unbans}</span></div>
-          <div class="audit-row"><span>💰 Начислений</span><span class="audit-row-time">${s.balance_adds}</span></div>
-          <div class="audit-row"><span>💸 Списаний</span><span class="audit-row-time">${s.balance_removes}</span></div>
+          <div class="audit-row"><span>Банов</span><span class="audit-row-time">${s.bans}</span></div>
+          <div class="audit-row"><span>Разбанов</span><span class="audit-row-time">${s.unbans}</span></div>
+          <div class="audit-row"><span>Начислений</span><span class="audit-row-time">${s.balance_adds}</span></div>
+          <div class="audit-row"><span>Списаний</span><span class="audit-row-time">${s.balance_removes}</span></div>
         `)}
         <div class="hero-desc" style="margin-top:4px;">Ту же статистику можно получить в личке бота командой /me.</div>`;
     }catch(e){
@@ -8130,7 +8277,7 @@ App.adminPanelApp = function() {
       <div class="audit-header-tags">
         ${u.role !== 'user' ? `<span class="role-badge ${u.role}">${escapeHtml(ROLE_LABELS[u.role]||u.role)}</span>` : ''}
         ${u.is_banned ? `<span class="banned-tag">БАН${u.ban_reason ? ': ' + escapeHtml(u.ban_reason) : ''}</span>` : ''}
-        ${u.flagged ? `<span class="banned-tag" style="color:var(--amber); background:rgba(255,180,60,0.12); border-color:rgba(255,180,60,0.3);">🚩 КОНТРОЛЬ${u.flag_note ? ': ' + escapeHtml(u.flag_note) : ''}</span>` : ''}
+        ${u.flagged ? `<span class="banned-tag" style="color:var(--amber); background:rgba(255,180,60,0.12); border-color:rgba(255,180,60,0.3);">КОНТРОЛЬ${u.flag_note ? ': ' + escapeHtml(u.flag_note) : ''}</span>` : ''}
       </div>
       <div class="audit-balance">$${Number(u.usd_balance||0).toFixed(2)}</div>
     </div>`;
@@ -8165,7 +8312,7 @@ App.adminPanelApp = function() {
     html += auditSection('Посты Instagram', posts.length === 0
       ? `<div class="audit-empty">Постов нет.</div>`
       : posts.map(p => `<div class="audit-row">
-          <span>${p.caption ? escapeHtml(String(p.caption).slice(0,60)) : '(без подписи)'} · ❤️ ${p.likes_count||0}</span>
+          <span>${p.caption ? escapeHtml(String(p.caption).slice(0,60)) : '(без подписи)'} · лайков: ${p.likes_count||0}</span>
           <span class="audit-row-time">${timeAgo(p.created_at)}</span>
         </div>`).join(''));
 
@@ -8234,7 +8381,7 @@ App.adminPanelApp = function() {
       ${f.description ? `<div class="faction-desc">${escapeHtml(f.description)}</div>` : ''}
       ${f.group_url ? `<div class="faction-meta" style="margin-top:10px;">Группа: <a class="faction-link" href="${escapeHtml(f.group_url)}" target="_blank" rel="noopener">${escapeHtml(f.group_url)}</a></div>` : ''}
       ${f.status !== 'pending' && (f.reviewed_by_username || f.reviewed_by_name) ? `<div class="app-card-reviewed" style="margin-top:8px;">${reviewerLine(f)}</div>` : ''}
-      ${f.status === 'rejected' && f.reject_reason ? `<div class="app-card-reason">📝 ${escapeHtml(f.reject_reason)}</div>` : ''}
+      ${f.status === 'rejected' && f.reject_reason ? `<div class="app-card-reason">${escapeHtml(f.reject_reason)}</div>` : ''}
       ${actions}`;
   }
 
@@ -8424,7 +8571,7 @@ App.adminPanelApp = function() {
       ${f.description ? `<div class="faction-desc">${escapeHtml(f.description)}</div>` : ''}
       ${f.group_url ? `<div class="faction-meta" style="margin-top:10px;">Группа: <a class="faction-link" href="${escapeHtml(f.group_url)}" target="_blank" rel="noopener">${escapeHtml(f.group_url)}</a></div>` : ''}
       ${f.status !== 'pending' && (f.reviewed_by_username || f.reviewed_by_name) ? `<div class="app-card-reviewed" style="margin-top:8px;">${reviewerLine(f)}</div>` : ''}
-      ${f.status === 'rejected' && f.reject_reason ? `<div class="app-card-reason">📝 ${escapeHtml(f.reject_reason)}</div>` : ''}
+      ${f.status === 'rejected' && f.reject_reason ? `<div class="app-card-reason">${escapeHtml(f.reject_reason)}</div>` : ''}
       ${actions}`;
   }
 
@@ -8621,7 +8768,7 @@ App.adminPanelApp = function() {
       ${b.location_text ? `<div class="business-meta" style="margin-top:10px;">Локация: ${escapeHtml(b.location_text)}</div>` : ''}
       ${b.group_url ? `<div class="business-meta" style="margin-top:4px;">Группа: <a class="business-link" href="${escapeHtml(b.group_url)}" target="_blank" rel="noopener">${escapeHtml(b.group_url)}</a></div>` : ''}
       ${b.status !== 'pending' && (b.reviewed_by_username || b.reviewed_by_name) ? `<div class="app-card-reviewed" style="margin-top:8px;">${reviewerLine(b)}</div>` : ''}
-      ${b.status === 'rejected' && b.reject_reason ? `<div class="app-card-reason">📝 ${escapeHtml(b.reject_reason)}</div>` : ''}
+      ${b.status === 'rejected' && b.reject_reason ? `<div class="app-card-reason">${escapeHtml(b.reject_reason)}</div>` : ''}
       ${actions}`;
   }
 
@@ -8765,7 +8912,7 @@ App.adminPanelApp = function() {
   let adminLicenseCache = [];
   let loadLicensesSeq = 0;
 
-  const LICENSE_TYPE_LABEL = { weapon: 'Лицензия на оружие', armor: 'Лицензия на броню' };
+  const LICENSE_TYPE_LABEL = { weapon: 'Лицензия на оружие', armor: 'Лицензия на броню', driver: 'Водительские права' };
   const LICENSE_STATUS_LABEL = { pending: 'На рассмотрении', approved: 'Одобрена', rejected: 'Отклонена' };
 
   async function loadAdminLicenses(){
@@ -8785,7 +8932,10 @@ App.adminPanelApp = function() {
     const s = l.form_data || {};
     const extra = l.license_type === 'armor' ? s.armorClass : s.weaponType;
     const statusLabel = LICENSE_STATUS_LABEL[l.status] || l.status;
-    const actions = l.status === 'pending' ? `
+    const actions = l.status === 'approved' ? `
+      <div class="app-card-actions">
+        <button class="mini-btn reject" data-license-action="revoke" data-lid="${l.id}">Отозвать</button>
+      </div>` : l.status === 'pending' ? `
       <div class="app-card-actions">
         <button class="mini-btn approve" data-license-action="approve" data-lid="${l.id}">
           <svg viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -8799,19 +8949,22 @@ App.adminPanelApp = function() {
     return `<div class="business-card-top">
         <div class="business-avatar">${escapeHtml((LICENSE_TYPE_LABEL[l.license_type] || '?').slice(0,1))}</div>
         <div style="flex:1; min-width:0;">
-          <div class="business-name">${escapeHtml(LICENSE_TYPE_LABEL[l.license_type] || l.license_type)}</div>
+          <div class="business-name">${escapeHtml(LICENSE_TYPE_LABEL[l.license_type] || l.license_type)}${l.category ? ' · категория ' + escapeHtml(l.category) : ''}</div>
           <div class="business-meta">Персонаж: ${escapeHtml(l.character_name || '—')}${l.character_passport_number ? ` (паспорт #${l.character_passport_number})` : ''}</div>
           <div class="business-meta">Игрок: ${escapeHtml(l.tg_username ? '@' + l.tg_username : 'ID ' + l.tg_id)} · ${timeAgo(l.submitted_at)}</div>
         </div>
         <div class="app-status-chip ${l.status}">${statusLabel}</div>
       </div>
-      <div class="business-desc" style="margin-top:10px;">
+      ${l.license_type === 'driver' ? `<div class="business-desc" style="margin-top:10px;">
+        <div><b>Номер:</b> ${escapeHtml(l.license_number || '—')}</div>
+        <div><b>Тест:</b> ${escapeHtml(String(s.testScore ?? '—'))} / ${escapeHtml(String(s.testTotal ?? '—'))}</div>
+      </div>` : `<div class="business-desc" style="margin-top:10px;">
         <div><b>Судимость:</b> ${escapeHtml(s.hasCriminalRecord || '—')}</div>
         <div><b>${l.license_type === 'armor' ? 'Класс бронежилета' : 'Вид оружия'}:</b> ${escapeHtml(extra || '—')}</div>
         <div style="margin-top:6px;"><b>Цель:</b> ${escapeHtml(s.purpose || '—')}</div>
-      </div>
+      </div>`}
       ${l.status !== 'pending' && (l.reviewed_by_username || l.reviewed_by_name) ? `<div class="app-card-reviewed" style="margin-top:8px;">${reviewerLine(l)}</div>` : ''}
-      ${l.status === 'rejected' && l.reject_reason ? `<div class="app-card-reason">📝 ${escapeHtml(l.reject_reason)}</div>` : ''}
+      ${l.status === 'rejected' && l.reject_reason ? `<div class="app-card-reason">${escapeHtml(l.reject_reason)}</div>` : ''}
       ${actions}`;
   }
 
@@ -8892,7 +9045,7 @@ App.adminPanelApp = function() {
         const siblingBtns = card.querySelectorAll('[data-license-action]');
         siblingBtns.forEach(b => b.disabled = true);
         try{
-          await setLicenseStatus(lid, action === 'approve' ? 'approved' : 'rejected');
+          await setLicenseStatus(lid, action === 'approve' ? 'approved' : action === 'revoke' ? 'revoked' : 'rejected');
         } finally {
           siblingBtns.forEach(b => b.disabled = false);
         }
@@ -8902,14 +9055,16 @@ App.adminPanelApp = function() {
 
   async function setLicenseStatus(lid, status){
     let reason;
-    if(status === 'rejected'){
+    if(status === 'rejected' || status === 'revoked'){
       const l = adminLicenseCache.find(x => x.id === lid);
-      reason = await askReason('Отказать в лицензии?', `Заявка персонажа «${l ? l.character_name : ''}» получит отказ с указанной причиной.`);
+      reason = status === 'revoked'
+        ? await askReason('Отозвать лицензию?', `Персонаж «${l ? l.character_name : ''}» лишится лицензии. Укажите причину.`)
+        : await askReason('Отказать в лицензии?', `Заявка персонажа «${l ? l.character_name : ''}» получит отказ с указанной причиной.`);
       if(reason === null) return;
     }
     try{
       await apiRequest('/api/admin/licenses/' + lid, { method:'PATCH', body:{ status, reason } });
-      showToast(status === 'approved' ? 'Лицензия одобрена' : 'Заявка отклонена');
+      showToast(status === 'approved' ? 'Лицензия одобрена' : status === 'revoked' ? 'Лицензия отозвана' : 'Заявка отклонена');
       await renderLicensesView();
     }catch(e){
       console.error('setLicenseStatus failed', e);
@@ -8964,7 +9119,7 @@ App.adminPanelApp = function() {
 
   const LOG_FILTER_GROUPS = [
     { label:'Все действия', value:'' },
-    { label:'💰 Деньги (начисления/списания)', value:'balance_add,balance_remove' },
+    { label:'Деньги (начисления/списания)', value:'balance_add,balance_remove' },
     { label:'Анкеты (одобрено/отклонено/удалено)', value:'approve_character,reject_character,delete_character' },
     { label:'Фракции', value:'approve_faction,reject_faction,delete_faction,pending_faction' },
     { label:'Криминальные фракции', value:'approve_crime_faction,reject_crime_faction,delete_crime_faction,pending_crime_faction' },
@@ -9039,7 +9194,7 @@ App.adminPanelApp = function() {
         <div class="insta-post-author">${escapeHtml(author)}${p.handle ? ` · @${escapeHtml(p.handle)}` : ''}</div>
         <div class="insta-post-meta">${p.tg_username ? '@' + escapeHtml(p.tg_username) + ' · ' : ''}${timeAgo(p.created_at)}</div>
         ${p.caption ? `<div class="insta-post-caption">${escapeHtml(p.caption)}</div>` : ''}
-        <div class="insta-post-stats">❤️ ${p.likes_count||0} · 💬 ${p.comments_count||0}</div>
+        <div class="insta-post-stats">Лайков: ${p.likes_count||0} · комментариев: ${p.comments_count||0}</div>
       </div>
       <button class="insta-post-del" data-del-post="${p.id}" aria-label="Удалить пост">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0l-1 14a2 2 0 01-2 2H7a2 2 0 01-2-2L4 6h16z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -9319,7 +9474,7 @@ App.adminPanelApp = function() {
       </div>
       ${s.bio ? `<div class="app-card-bio">${escapeHtml(s.bio)}</div>` : ''}
       ${a.status !== 'pending' ? `<div class="app-card-reviewed">${reviewerLine(a)}</div>` : ''}
-      ${a.status === 'rejected' && a.reject_reason ? `<div class="app-card-reason">📝 ${escapeHtml(a.reject_reason)}</div>` : ''}
+      ${a.status === 'rejected' && a.reject_reason ? `<div class="app-card-reason">${escapeHtml(a.reject_reason)}</div>` : ''}
       ${actions}`;
   }
 
@@ -9456,7 +9611,7 @@ App.adminPanelApp = function() {
     const reviewZone = document.getElementById('sheetReviewZone');
     if(a.status !== 'pending'){
       reviewZone.innerHTML = `<div class="app-card-reviewed" style="margin-top:14px;">${reviewerLine(a)}</div>` +
-        (a.status === 'rejected' && a.reject_reason ? `<div class="app-card-reason" style="margin-top:8px;">📝 ${escapeHtml(a.reject_reason)}</div>` : '');
+        (a.status === 'rejected' && a.reject_reason ? `<div class="app-card-reason" style="margin-top:8px;">${escapeHtml(a.reject_reason)}</div>` : '');
     } else { reviewZone.innerHTML = ''; }
 
     const grid = document.getElementById('sheetDetails');
@@ -9560,7 +9715,9 @@ App.adminPanelApp = function() {
   function closeMenu(){ sideMenu.classList.remove('open'); sideOverlay.classList.remove('open'); }
   menuBtn.addEventListener('click', openMenu);
   sideOverlay.addEventListener('click', closeMenu);
+  window.__adminCloseMenu = closeMenu;
   document.querySelectorAll('.side-menu-item').forEach(item => {
+    if(item.dataset.extra) return; // свои обработчики в admin-extra.js
     item.addEventListener('click', () => {
       switchView(item.dataset.view);
       closeMenu();
@@ -9716,8 +9873,8 @@ App.usaGovCharacterApp = function() {
     }catch(e){
       console.error(e);
       inviteGateBusy = false;
-      if(action === 'accept' && e?.data?.error === 'already_in_another_faction'){
-        showToast('Вы уже состоите в другой фракции — сначала выйдите из неё');
+      if(action === 'accept' && (e?.data?.error === 'already_in_another_faction' || e?.data?.error === 'faction_member_limit')){
+        showToast('Персонаж уже состоит в 3 фракциях — это максимум');
       } else {
         showToast(action === 'accept' ? 'Не удалось принять приглашение' : 'Не удалось отклонить');
       }
@@ -10766,7 +10923,7 @@ App.usaGovCharacterApp = function() {
   let licActiveType = null; // 'weapon' | 'armor' при открытой форме подачи
   let licCache = [];
 
-  const LICENSE_TYPE_LABEL = { weapon: 'Лицензия на оружие', armor: 'Лицензия на броню' };
+  const LICENSE_TYPE_LABEL = { weapon: 'Лицензия на оружие', armor: 'Лицензия на броню', driver: 'Водительские права' };
   const LICENSE_STATUS_LABEL = { pending: 'На рассмотрении', approved: 'Одобрена', rejected: 'Отклонена' };
 
   async function openLicenses(){
@@ -10781,6 +10938,10 @@ App.usaGovCharacterApp = function() {
   });
   document.getElementById('licensesBackBtn').addEventListener('click', () => {
     restoreFormNavButtons();
+    if(driverTest){
+      if(!confirm('Прервать тест? Попытка не засчитается, но начать можно будет заново.')) return;
+      clearInterval(driverTest.timer); driverTest = null; renderLicenses(); return;
+    }
     if(licActiveType){ licActiveType = null; renderLicenses(); return; }
     if(licPrevScreen === 'profile'){
       const c = myCharacters.find(x => x.slot === activeSlot);
@@ -10807,6 +10968,10 @@ App.usaGovCharacterApp = function() {
     await refreshMyCharacters();
     const approvedChars = myCharacters.filter(c => c.status === 'approved' && !c.deleted_at);
 
+    if(licActiveType === 'driver'){
+      renderDriverFlow(approvedChars);
+      return;
+    }
     if(licActiveType){
       renderLicenseForm(approvedChars);
       return;
@@ -10834,6 +10999,9 @@ App.usaGovCharacterApp = function() {
         <button type="button" class="btn-pill outline" data-new-license="armor" style="width:100%; justify-content:center;">
           Лицензия на броню
         </button>
+        <button type="button" class="btn-pill" data-new-license="driver" style="width:100%; justify-content:center;">
+          Водительские права — сдать тест
+        </button>
       </div>
     </div>`;
 
@@ -10843,7 +11011,9 @@ App.usaGovCharacterApp = function() {
     } else {
       licCache.forEach(l => {
         const s = l.form_data || {};
-        const extra = l.license_type === 'armor' ? s.armorClass : s.weaponType;
+        const extra = l.license_type === 'driver'
+          ? ('категория ' + (l.category || '?') + (l.license_number ? ' · ' + l.license_number : ''))
+          : (l.license_type === 'armor' ? s.armorClass : s.weaponType);
         html += `<div class="fx-balance-card" style="margin-bottom:10px;">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
             <div>
@@ -10852,7 +11022,7 @@ App.usaGovCharacterApp = function() {
             </div>
             <span class="app-status-chip ${l.status}">${LICENSE_STATUS_LABEL[l.status] || l.status}</span>
           </div>
-          ${l.status === 'rejected' && l.reject_reason ? `<div class="app-card-reason" style="margin-top:8px;">📝 ${escapeHtml(l.reject_reason)}</div>` : ''}
+          ${l.status === 'rejected' && l.reject_reason ? `<div class="app-card-reason" style="margin-top:8px;">${escapeHtml(l.reject_reason)}</div>` : ''}
           ${l.status === 'rejected' ? `<button type="button" class="fx-btn outline" data-delete-license="${l.id}" style="margin-top:10px; width:100%; justify-content:center;">Удалить заявку</button>` : ''}
         </div>`;
       });
@@ -10864,6 +11034,12 @@ App.usaGovCharacterApp = function() {
     body.querySelectorAll('[data-new-license]').forEach(btn => {
       btn.addEventListener('click', () => {
         const type = btn.getAttribute('data-new-license');
+        if(type === 'driver'){
+          licActiveType = 'driver';
+          if(!approvedChars.some(c => c.case_number === licSelectedCharCase)) licSelectedCharCase = approvedChars[0].case_number;
+          renderLicenses();
+          return;
+        }
         const activeSet = licCache.filter(l => l.status === 'pending' || l.status === 'approved');
         const eligible = approvedChars.filter(c => !activeSet.some(l => l.character_id === c.id && l.license_type === type));
         if(eligible.length === 0){
@@ -10891,6 +11067,119 @@ App.usaGovCharacterApp = function() {
         }
       });
     });
+  }
+
+  // ── Водительские права: категории → тест → результат ─────────
+  let driverTest = null; // { testId, category, questions, answers:{}, index, expiresAt, timer }
+  const DRIVER_STATE_LABEL = { owned: 'Есть', available: 'Сдать тест', locked: 'Нужна ', cooldown: 'Пересдача через ' };
+  function driverSetTitle(t){ document.getElementById('licensesBackBtn').parentElement.querySelector('.fx-title').textContent = t; }
+
+  async function renderDriverFlow(approvedChars){
+    if(driverTest){ renderDriverQuestion(); return; }
+    driverSetTitle('Водительские права');
+    const body = document.getElementById('licensesBody');
+    body.innerHTML = '<div class="fx-loading">Загрузка…</div>';
+    let data;
+    try{ data = await apiRequest('/api/gov/driver?character=' + encodeURIComponent(licSelectedCharCase)); }
+    catch(e){ body.innerHTML = '<div class="fx-section"><div class="fx-hint">Не удалось загрузить категории.</div></div>'; return; }
+    let html = '';
+    if(approvedChars.length > 1){
+      html += `<div class="fx-section"><div class="fx-section-title">Персонаж</div><div class="multi-switch">` +
+        approvedChars.map(c => `<button class="multi-chip${c.case_number === licSelectedCharCase ? ' active' : ''}" data-drv-char="${escapeHtml(c.case_number)}">${escapeHtml(c.full_name)}</button>`).join('') +
+        `</div></div>`;
+    }
+    html += `<div class="fx-section"><div class="fx-hint" style="margin-top:0;">Теория: ${data.testSize} вопросов, нужно ${data.passScore}+ правильных, ${Math.round(data.timeLimitSec/60)} минут. Сдали — права выдаются сразу и бессрочно.</div></div>`;
+    html += `<div class="fx-section"><div class="fx-section-title">Категории</div>`;
+    data.categories.forEach(c => {
+      let right = '';
+      if(c.state === 'owned') right = `<span class="app-status-chip approved">Есть</span>`;
+      else if(c.state === 'locked') right = `<span class="app-status-chip pending">Нужна ${escapeHtml(c.requires)}</span>`;
+      else if(c.state === 'cooldown'){
+        const mins = Math.max(1, Math.ceil((new Date(c.retryAt) - Date.now()) / 60000));
+        right = `<span class="app-status-chip rejected">через ${mins} мин</span>`;
+      } else right = `<button type="button" class="fx-btn" data-drv-start="${c.id}">Сдать тест</button>`;
+      html += `<div class="fx-balance-card drv-cat" style="margin-bottom:10px;display:flex;align-items:center;gap:12px;">
+        <div class="drv-badge">${escapeHtml(c.id)}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:800;font-size:14px;">${escapeHtml(c.title)}</div>
+          <div class="fx-tx-meta" style="margin-top:3px;">${c.state === 'owned' ? escapeHtml(c.licenseNumber || '') : (c.lastScore != null ? 'Последний тест: ' + c.lastScore + '/' + data.testSize : (c.requires ? 'Сначала категория ' + escapeHtml(c.requires) : 'Без условий'))}</div>
+        </div>${right}</div>`;
+    });
+    html += '</div>';
+    body.innerHTML = html;
+    body.querySelectorAll('[data-drv-char]').forEach(b => b.addEventListener('click', () => { licSelectedCharCase = b.getAttribute('data-drv-char'); renderDriverFlow(approvedChars); }));
+    body.querySelectorAll('[data-drv-start]').forEach(b => b.addEventListener('click', async () => {
+      if(b.disabled) return;
+      b.disabled = true;
+      try{
+        const t = await apiRequest('/api/gov/driver/test', { method:'POST', body:{ characterCaseNumber: licSelectedCharCase, category: b.getAttribute('data-drv-start') } });
+        driverTest = Object.assign(t, { answers: {}, index: 0 });
+        driverTest.timer = setInterval(updateDriverTimer, 1000);
+        renderDriverQuestion();
+      }catch(e){
+        const m = { retry_cooldown: 'Пересдача пока недоступна', requires_category: 'Сначала получите нужную категорию', already_owned: 'Эта категория уже есть' };
+        showToast(m[e?.data?.error] || 'Не удалось начать тест');
+        b.disabled = false;
+      }
+    }));
+  }
+  function updateDriverTimer(){
+    const el = document.getElementById('drvTimer');
+    if(!driverTest) return;
+    const left = Math.max(0, new Date(driverTest.expiresAt) - Date.now());
+    if(el) el.textContent = Math.floor(left/60000) + ':' + String(Math.floor(left/1000)%60).padStart(2,'0');
+    if(left <= 0) submitDriverTest();
+  }
+  function renderDriverQuestion(){
+    const t = driverTest;
+    driverSetTitle('Тест · категория ' + t.category);
+    const q = t.questions[t.index];
+    const body = document.getElementById('licensesBody');
+    const chosen = t.answers[q.id];
+    const last = t.index === t.questions.length - 1;
+    body.innerHTML = `<div class="fx-section">
+      <div class="drv-top"><span>Вопрос ${t.index + 1} из ${t.questions.length}</span><span id="drvTimer"></span></div>
+      <div class="drv-progress"><i style="width:${(t.index) / t.questions.length * 100}%"></i></div>
+      <div class="drv-q">${escapeHtml(q.q)}</div>
+      ${q.options.map((o, i) => `<button type="button" class="drv-opt${chosen === i ? ' sel' : ''}" data-drv-opt="${i}"><span>${String.fromCharCode(65 + i)}</span>${escapeHtml(o)}</button>`).join('')}
+      <div class="drv-nav">
+        <button type="button" class="fx-btn outline" data-drv-prev ${t.index === 0 ? 'disabled' : ''}>Назад</button>
+        <button type="button" class="fx-btn" data-drv-next ${chosen == null ? 'disabled' : ''}>${last ? 'Завершить' : 'Далее'}</button>
+      </div>
+    </div>`;
+    updateDriverTimer();
+    body.querySelectorAll('[data-drv-opt]').forEach(b => b.addEventListener('click', () => {
+      t.answers[q.id] = parseInt(b.getAttribute('data-drv-opt'), 10);
+      renderDriverQuestion();
+    }));
+    body.querySelector('[data-drv-prev]').addEventListener('click', () => { if(t.index > 0){ t.index--; renderDriverQuestion(); } });
+    body.querySelector('[data-drv-next]').addEventListener('click', () => {
+      if(t.answers[q.id] == null) return;
+      if(last) submitDriverTest(); else { t.index++; renderDriverQuestion(); }
+    });
+  }
+  async function submitDriverTest(){
+    const t = driverTest;
+    if(!t || t.submitting) return;
+    t.submitting = true;
+    clearInterval(t.timer);
+    const body = document.getElementById('licensesBody');
+    body.innerHTML = '<div class="fx-loading">Проверяем ответы…</div>';
+    let r;
+    try{ r = await apiRequest('/api/gov/driver/test/' + t.testId + '/submit', { method:'POST', body:{ answers: t.answers } }); }
+    catch(e){ driverTest = null; showToast('Не удалось отправить тест'); renderLicenses(); return; }
+    driverTest = null;
+    driverSetTitle(r.passed ? 'Тест сдан' : 'Тест не сдан');
+    body.innerHTML = `<div class="fx-section">
+      <div class="drv-result ${r.passed ? 'ok' : 'bad'}">
+        <div class="drv-score">${r.score}<small>/${r.total}</small></div>
+        <div class="drv-res-title">${r.passed ? 'Права категории ' + escapeHtml(t.category) + ' выданы' : (r.expired ? 'Время вышло' : 'Недостаточно правильных ответов')}</div>
+        <div class="fx-hint" style="margin-top:6px;">${r.passed ? 'Номер: ' + escapeHtml(r.license ? r.license.license_number : '') + '. Права бессрочные.' : 'Пересдать можно через ' + Math.round(r.retryAfterSec/60) + ' мин.'}</div>
+      </div>
+      ${(r.mistakes || []).length ? '<div class="fx-section-title" style="margin-top:16px;">Ошибки</div>' + r.mistakes.map(m => `<div class="fx-balance-card" style="margin-bottom:8px;"><div style="font-weight:700;font-size:13.5px;">${escapeHtml(m.q)}</div><div class="fx-tx-meta" style="margin-top:4px;">Ваш ответ: ${escapeHtml(m.your || 'нет ответа')}</div><div class="fx-tx-meta" style="color:#30d158;">Правильно: ${escapeHtml(m.correct)}</div></div>`).join('') : ''}
+      <button type="button" class="fx-btn" data-drv-back style="width:100%;justify-content:center;margin-top:12px;">К категориям</button>
+    </div>`;
+    body.querySelector('[data-drv-back]').addEventListener('click', () => renderLicenses());
   }
 
   function renderLicenseForm(approvedChars){
@@ -11024,7 +11313,7 @@ App.usaGovCharacterApp = function() {
     let mine = null, catalog = [];
     try{
       const results = await Promise.all([
-        apiRequest('/api/factions/mine'),
+        apiRequest('/api/factions/mine' + (window.__fxSelected ? '?id=' + window.__fxSelected : '')),
         apiRequest('/api/factions').then(d => d.factions || []).catch(() => []),
       ]);
       mine = results[0];
@@ -11037,6 +11326,12 @@ App.usaGovCharacterApp = function() {
 
     let html = '';
 
+    if(mine && mine.memberships && mine.memberships.length > 1){
+      // Владелец фракции может состоять и в других — переключатель между ними
+      html += '<div class="multi-switch">' + mine.memberships.map(m =>
+        `<button class="multi-chip${mine.membership && m.faction_id === mine.membership.faction_id ? ' active' : ''}" data-fx-pick="${m.faction_id}">${escapeHtml(m.name)}${m.role === 'owner' ? ' <span>владелец</span>' : ''}</button>`
+      ).join('') + '</div>';
+    }
     if(mine && mine.membership && mine.membership.faction_id){
       html += '<div id="fxManageZone"><div class="fx-loading">Загрузка фракции…</div></div>';
     }
@@ -11109,6 +11404,10 @@ App.usaGovCharacterApp = function() {
     body.innerHTML = html;
 
     bindCreateForm(body);
+    body.querySelectorAll('[data-fx-pick]').forEach(b => b.addEventListener('click', () => {
+      window.__fxSelected = parseInt(b.getAttribute('data-fx-pick'), 10);
+      renderFactions();
+    }));
 
     if(mine && mine.membership && mine.membership.faction_id){
       loadAndRenderMyFaction(mine.membership);
@@ -11215,7 +11514,8 @@ App.usaGovCharacterApp = function() {
         const map = {
           character_required: 'Нужен одобренный персонаж',
           name_taken: 'Такое название уже занято',
-          already_own_faction: 'У вас уже есть фракция',
+          already_own_faction: 'У этого персонажа уже есть своя фракция',
+          faction_limit_account: 'На аккаунте уже 2 фракции — это максимум на всех персонажей',
           already_in_another_faction: 'Вы уже состоите в другой фракции — сначала выйдите из неё',
           group_url_required: 'Ссылка на группу обязательна',
           invalid_group_url: 'Некорректная ссылка на группу',
@@ -11496,7 +11796,7 @@ App.usaGovCharacterApp = function() {
                   showToast('Приглашение отправлено');
                 }catch(e){
                   console.error(e);
-                  const map = { invite_already_sent: 'Приглашение уже отправлено', already_member: 'Уже состоит во фракции', target_has_no_character: 'У игрока нет одобренного персонажа', user_in_another_faction: 'Игрок уже состоит в другой фракции' };
+                  const map = { invite_already_sent: 'Приглашение уже отправлено', already_member: 'Уже состоит во фракции', target_has_no_character: 'У игрока нет одобренного персонажа', user_in_another_faction: 'Игрок уже состоит в 3 фракциях — это максимум' };
                   showToast(map[e?.data?.error] || 'Не удалось отправить приглашение');
                   ibtn.disabled = false;
                   ibtn.textContent = 'Пригласить';
@@ -12076,7 +12376,7 @@ App.forbesApp = function() {
       : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 12a4.4 4.4 0 1 0-4.4-4.4A4.4 4.4 0 0 0 12 12zm0 2.2c-3.3 0-8.8 1.66-8.8 4.95V21h17.6v-1.85c0-3.29-5.5-4.95-8.8-4.95z" fill="currentColor"/></svg>`;
     const avatarCls = u.hasCharacter ? '' : 'no-char';
 
-    const usernameLine = u.username && ('@' + u.username) !== u.displayName ? '@' + escapeHtml(u.username) : '';
+    const usernameLine = u.username && ('@' + u.username) !== u.displayName ? 'владелец @' + escapeHtml(u.username) : '';
     const subLine = u.hasCharacter
       ? (u.passportNumber ? 'Паспорт #' + u.passportNumber + (usernameLine ? ' · ' + usernameLine : '') : usernameLine)
       : usernameLine;
@@ -12208,7 +12508,56 @@ App.forbesApp = function() {
   let top10ReqToken = 0;
   let top10InFlight = false;
 
+  // ── Вкладки: Люди / Фракции / Бизнесы ──────────────────────────
+  let forbesTab = 'people';
+  const orgCache = {};
+  function orgRowHtml(o){
+    const initials = (o.name || '?').slice(0,2).toUpperCase();
+    const av = o.avatarUrl ? `<img src="${escapeAttrUrl(o.avatarUrl)}" alt="" onerror="this.parentElement.textContent=${jsAttrStr(initials)};">` : escapeHtml(initials);
+    const owner = [o.ownerCharacter ? escapeHtml(o.ownerCharacter) : null, o.ownerUsername ? '@' + escapeHtml(o.ownerUsername) : null].filter(Boolean).join(' · ');
+    const rankCls = o.rank === 1 ? ' top1' : o.rank === 2 ? ' top2' : o.rank === 3 ? ' top3' : '';
+    return `<div class="rank-row org-row${rankCls}">
+      <div class="rank-num">${o.rank}</div>
+      <div class="rank-avatar">${av}</div>
+      <div class="rank-info"><div class="rank-name">${escapeHtml(o.name)}</div>
+        <div class="rank-sub">${owner ? 'Владелец: ' + owner + ' · ' : ''}${o.members} уч.</div></div>
+      <div class="rank-value"><div class="rank-usd">${fmtUsd(o.balance)}</div><div class="rank-usd-sub">${forbesTab === 'factions' ? 'казна' : 'касса'}</div></div>
+    </div>`;
+  }
+  async function fetchOrgs(kind){
+    if (!AUTH_TOKEN) { const ok = await ensureAuth(); if (!ok) return; }
+    const scroll = document.getElementById('listScroll');
+    if (!orgCache[kind]) renderSkeleton();
+    try {
+      const r = await fetch(API_BASE + '/api/wallet/forbes-orgs?kind=' + kind, { headers:{ 'Authorization':'Bearer '+AUTH_TOKEN } });
+      if (!r.ok) throw new Error('http_' + r.status);
+      const d = await r.json();
+      orgCache[kind] = d.top || [];
+    } catch(e) {
+      if (forbesTab !== kind) return;
+      if (!orgCache[kind]) { scroll.innerHTML = ''; document.getElementById('errorHint').classList.add('visible'); }
+      return;
+    }
+    if (forbesTab !== kind) return;
+    document.getElementById('errorHint').classList.remove('visible');
+    const list = orgCache[kind];
+    document.getElementById('emptyHint').classList.toggle('visible', list.length === 0);
+    scroll.innerHTML = list.map(orgRowHtml).join('');
+  }
+  document.querySelectorAll('[data-forbes-tab]').forEach(btn => btn.addEventListener('click', () => {
+    const tab = btn.getAttribute('data-forbes-tab');
+    if (tab === forbesTab) return;
+    forbesTab = tab;
+    document.querySelectorAll('[data-forbes-tab]').forEach(b => b.classList.toggle('active', b === btn));
+    const scroll = document.getElementById('listScroll');
+    scroll.innerHTML = '';
+    document.getElementById('emptyHint').classList.remove('visible');
+    if (tab === 'people') { lastRenderedKey = null; firstLoadDone = false; fetchTop10(); }
+    else fetchOrgs(tab);
+  }));
+
   async function fetchTop10() {
+    if (forbesTab !== 'people') { fetchOrgs(forbesTab); return; }
     if (top10InFlight) return; // уже грузим — не плодим параллельные запросы
     if (!AUTH_TOKEN) {
       const ok = await ensureAuth();
@@ -12222,7 +12571,7 @@ App.forbesApp = function() {
       const r = await fetch(API_BASE + '/api/wallet/forbes-top10', {
         headers:{ 'Authorization':'Bearer '+AUTH_TOKEN }
       });
-      if (myToken !== top10ReqToken) return; // устарело — есть более новый запрос
+      if (myToken !== top10ReqToken || forbesTab !== 'people') return; // устарело — есть более новый запрос или другая вкладка
       if (r.status === 401) {
         AUTH_TOKEN = null;
         sessionStorage.removeItem('authToken');
@@ -12826,8 +13175,8 @@ App.businessApp = function() {
     }catch(e){
       console.error(e);
       inviteGateBusy = false;
-      if(action === 'accept' && e?.data?.error === 'already_in_another_business'){
-        showToast('Вы уже состоите в другом бизнесе — сначала выйдите из него');
+      if(action === 'accept' && (e?.data?.error === 'already_in_another_business' || e?.data?.error === 'business_limit')){
+        showToast('У персонажа уже 2 бизнеса — это максимум');
       } else {
         showToast(action === 'accept' ? 'Не удалось принять приглашение' : 'Не удалось отклонить');
       }
@@ -13239,7 +13588,7 @@ App.businessApp = function() {
     let mine = null;
     try{
       if (!AUTH_TOKEN) { const ok = await ensureAuth(); if (!ok) return; }
-      mine = await apiGet('/api/business/mine');
+      mine = await apiGet('/api/business/mine' + (window.__bizSelected ? '?id=' + window.__bizSelected : ''));
     }catch(e){
       console.error('renderMine failed', e);
       if(e && e.status === 403 && e.data){
@@ -13252,6 +13601,12 @@ App.businessApp = function() {
 
     let html = '';
 
+    if(mine && mine.memberships && mine.memberships.length > 1){
+      // До 2 бизнесов на персонажа — переключатель между ними
+      html += '<div class="multi-switch">' + mine.memberships.map(m =>
+        `<button class="multi-chip${mine.membership && m.business_id === mine.membership.business_id ? ' active' : ''}" data-biz-pick="${m.business_id}">${escapeHtml(m.name)}${m.role === 'owner' ? ' <span>владелец</span>' : ''}</button>`
+      ).join('') + '</div>';
+    }
     if(mine && mine.membership){
       html += '<div id="mineManageZone"><div class="biz-loading">Загрузка бизнеса…</div></div>';
     }
@@ -13288,6 +13643,10 @@ App.businessApp = function() {
 
     body.innerHTML = html;
     bindCreateForm(body);
+    body.querySelectorAll('[data-biz-pick]').forEach(b => b.addEventListener('click', () => {
+      window.__bizSelected = parseInt(b.getAttribute('data-biz-pick'), 10);
+      renderMine();
+    }));
 
     if(mine && mine.membership){
       loadAndRenderMyBusiness(mine.membership);
@@ -13419,6 +13778,7 @@ App.businessApp = function() {
           no_approved_character: 'Нужен одобренный персонаж',
           name_taken: 'Такое название уже занято',
           already_own_business: 'У вас уже есть бизнес',
+          business_limit: 'У персонажа уже 2 бизнеса (вместе с заявками) — это максимум',
           already_in_another_business: 'Вы уже состоите в другом бизнесе — сначала выйдите из него',
           group_url_required: 'Ссылка на группу обязательна',
           invalid_group_url: 'Некорректная ссылка на группу',
@@ -13686,7 +14046,7 @@ App.businessApp = function() {
                   showToast('Приглашение отправлено');
                 }catch(e){
                   console.error(e);
-                  const map = { invite_already_sent: 'Приглашение уже отправлено', already_member: 'Уже состоит в бизнесе', user_in_another_business: 'Игрок уже состоит в другом бизнесе' };
+                  const map = { invite_already_sent: 'Приглашение уже отправлено', already_member: 'Уже состоит в бизнесе', user_in_another_business: 'У игрока уже 2 бизнеса — это максимум' };
                   showToast(map[e?.data?.error] || 'Не удалось отправить приглашение');
                   ibtn.disabled = false;
                   ibtn.textContent = 'Позвать';

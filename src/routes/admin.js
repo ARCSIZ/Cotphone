@@ -218,6 +218,14 @@ router.patch('/applications/:caseNumber', async (req, res) => {
     if (rows.length === 0) return res.status(404).json({ error: 'not_found' });
     const app = rows[0];
 
+    // Одобренный персонаж получает свой «телефон» (кошелёк, соцсети…) — см. personas.js.
+    const personas = require('../personas');
+    personas.invalidate(app.user_id);
+    let personaId = null;
+    if (status === 'approved') {
+      try { personaId = await personas.ensurePersona(app.id); } catch (e) { console.error('[admin] ensurePersona failed:', e.message); }
+    }
+
     // Кто принял/отклонил — фиксируем в общем журнале действий (для фильтров/аудита),
     // а не только в reviewed_by анкеты.
     if (status === 'approved' || status === 'rejected') {
@@ -235,6 +243,13 @@ router.patch('/applications/:caseNumber', async (req, res) => {
         const targetRes = await query('SELECT id, tg_id, tg_username, tg_first_name FROM users WHERE id = $1', [app.user_id]);
         const actor = actorRes.rows[0];
         const target = targetRes.rows[0];
+        // «Одобрено» — на телефон самого персонажа (у него теперь свой телефон),
+        // бот всё равно пишет владельцу (tg_id персоны < 0 → phoneNotify найдёт владельца).
+        let notifyTgId = target?.tg_id;
+        if (status === 'approved' && personaId && personaId !== app.user_id) {
+          const pr = await query('SELECT tg_id FROM users WHERE id = $1', [personaId]);
+          if (pr.rows[0]) notifyTgId = pr.rows[0].tg_id;
+        }
 
         if (status === 'approved' || status === 'rejected') {
           await logFeed.logCharacterDecision({
@@ -243,13 +258,13 @@ router.patch('/applications/:caseNumber', async (req, res) => {
           });
         }
 
-        if (target?.tg_id) {
+        if (notifyTgId) {
           const passportLabel = app.passport_number ? `паспорт #${app.passport_number}` : `ID персонажа ${escapeHtmlNotif(app.case_number)}`;
           if (status === 'approved') {
-            await sendTelegramMessage(target.tg_id,
+            await sendTelegramMessage(notifyTgId,
               `✅ <b>Анкета одобрена</b>\n\nПерсонаж «${escapeHtmlNotif(app.full_name)}» (${passportLabel}) прошёл проверку.`, { category: 'admin', app: 'gov' });
           } else if (status === 'rejected') {
-            await sendTelegramMessage(target.tg_id,
+            await sendTelegramMessage(notifyTgId,
               `❌ <b>Анкета отклонена</b>\n\nПерсонаж «${escapeHtmlNotif(app.full_name)}» (${passportLabel}) не прошёл проверку.\n📝 Причина: ${escapeHtmlNotif(reason)}\n\nВы можете исправить анкету и подать её заново.`, { category: 'admin', app: 'gov' });
           }
         }
@@ -284,6 +299,7 @@ router.delete('/applications/:caseNumber', async (req, res) => {
     );
     if (rows.length === 0) return res.status(404).json({ error: 'not_found' });
     const wasApproved = rows[0].status === 'approved';
+    require('../personas').invalidate(rows[0].user_id);
     await logAction(req.user.uid, rows[0].user_id, 'delete_character', {
       case_number: rows[0].case_number,
       full_name: rows[0].full_name,
@@ -390,11 +406,10 @@ router.patch('/factions/:id', async (req, res) => {
       // ДРУГУЮ фракцию через приглашение — тогда его нельзя одновременно
       // сделать owner'ом этой. Проверяем явно, чтобы дать админу понятную
       // ошибку, а не 500 от уникального индекса idx_faction_members_one_per_user.
-      const elsewhere = await query(
-        'SELECT 1 FROM faction_members WHERE user_id = $1 AND faction_id != $2',
-        [faction.owner_id, factionId]
-      );
-      if (elsewhere.rows.length > 0) {
+      // Владелец может состоять в других фракциях; проверяем только аккаунтный лимит владения.
+      const limits = require('../limits');
+      const overLimit = (await limits.factionsOwnedByAccount(faction.owner_id, { excludeFactionId: factionId })) >= limits.FACTION_OWN_PER_ACCOUNT;
+      if (overLimit) {
         // Откатываем статус обратно в pending — заявка остаётся на рассмотрении.
         await query(
           `UPDATE factions SET status = 'pending', reviewed_by = NULL, reviewed_at = NULL WHERE id = $1`,
@@ -729,11 +744,9 @@ router.patch('/business/:id', async (req, res) => {
       // тогда его нельзя одновременно сделать owner'ом этого. Проверяем явно,
       // чтобы вернуть админу понятную ошибку, а не 500 от уникального индекса
       // idx_business_members_one_per_user.
-      const elsewhere = await query(
-        'SELECT 1 FROM business_members WHERE user_id = $1 AND business_id != $2',
-        [business.owner_id, businessId]
-      );
-      if (elsewhere.rows.length > 0) {
+      // Лимит 2 бизнеса на персонажа (эту заявку не считаем).
+      const limits = require('../limits');
+      if (!(await limits.canHoldAnotherBusiness(business.owner_id, { excludeBusinessId: businessId }))) {
         await query(
           `UPDATE businesses SET status = 'pending', reviewed_by = NULL, reviewed_at = NULL WHERE id = $1`,
           [businessId]
@@ -844,7 +857,7 @@ router.get('/licenses', async (req, res) => {
   try {
     const params = [];
     let sql = `
-      SELECT l.id, l.user_id, l.character_id, l.license_type, l.form_data, l.status,
+      SELECT l.id, l.user_id, l.character_id, l.license_type, l.category, l.license_number, l.form_data, l.status,
              l.reject_reason, l.reviewed_by, l.reviewed_at, l.submitted_at,
              a.case_number AS character_case_number, a.full_name AS character_name,
              a.passport_number AS character_passport_number,
@@ -867,7 +880,7 @@ router.get('/licenses', async (req, res) => {
   }
 });
 
-const LICENSE_TYPE_LABELS = { weapon: 'на оружие', armor: 'на броню' };
+const LICENSE_TYPE_LABELS = { weapon: 'на оружие', armor: 'на броню', driver: 'водительские права' };
 
 /**
  * PATCH /api/admin/licenses/:id
@@ -878,9 +891,32 @@ router.patch('/licenses/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const status = req.body?.status;
   if (!Number.isInteger(id)) return res.status(400).json({ error: 'invalid_id' });
-  if (!['approved', 'rejected'].includes(status)) return res.status(400).json({ error: 'invalid_status' });
+  if (!['approved', 'rejected', 'revoked'].includes(status)) return res.status(400).json({ error: 'invalid_status' });
   const reason = req.body?.reason ? String(req.body.reason).trim().slice(0, 500) : null;
-  if (status === 'rejected' && !reason) return res.status(400).json({ error: 'reason_required' });
+  if ((status === 'rejected' || status === 'revoked') && !reason) return res.status(400).json({ error: 'reason_required' });
+  // Отзыв уже выданной лицензии/прав (например, за нарушения в RP).
+  if (status === 'revoked') {
+    try {
+      const { rows } = await query(
+        `UPDATE gov_licenses SET status = 'revoked', reviewed_by = $2, reviewed_at = now(), reject_reason = $3
+         WHERE id = $1 AND status = 'approved' RETURNING id, user_id, character_id, license_type, category`,
+        [id, req.user.uid, reason]
+      );
+      if (!rows.length) return res.status(404).json({ error: 'not_found_or_not_approved' });
+      await logAction(req.user.uid, rows[0].user_id, 'license_revoke', { licenseId: id, type: rows[0].license_type, category: rows[0].category, reason });
+      const ch = await query('SELECT full_name, persona_user_id FROM gov_applications WHERE id = $1', [rows[0].character_id]);
+      const c = ch.rows[0] || {};
+      require('../phoneNotify').deliver({
+        userId: c.persona_user_id || rows[0].user_id, category: 'admin', app: 'gov',
+        title: 'Лицензия отозвана', body: `${LICENSE_TYPE_LABELS[rows[0].license_type] || ''}${rows[0].category ? ' ' + rows[0].category : ''}: ${reason}`,
+        botText: `<b>Лицензия отозвана</b>\n${c.full_name || ''}: ${LICENSE_TYPE_LABELS[rows[0].license_type] || ''}${rows[0].category ? ' ' + rows[0].category : ''}\nПричина: ${reason.replace(/</g, '&lt;')}`,
+      }).catch(() => {});
+      return res.json({ license: rows[0] });
+    } catch (e) {
+      console.error('[admin/licenses revoke] error:', e);
+      return res.status(500).json({ error: 'server_error' });
+    }
+  }
 
   try {
     const { rows } = await query(
@@ -971,7 +1007,7 @@ router.get('/users', async (req, res) => {
       FROM users u
       LEFT JOIN tg_profiles p ON p.user_id = u.id
       LEFT JOIN wallets w ON w.user_id = u.id
-      WHERE u.id != 0`;
+      WHERE u.id != 0 AND u.owner_user_id IS NULL`;
     if (q) {
       sql += ` AND (
         p.handle ILIKE $1 OR p.display_name ILIKE $1 OR u.tg_username ILIKE $1 OR u.tg_id::text ILIKE $1
@@ -1016,9 +1052,52 @@ router.get('/users/:userId/characters', async (req, res) => {
  * body: { amount: number, note?: string }  — amount может быть отрицательным (списание)
  * Доступно всем трём ролям (tech_admin, owner, admin).
  */
+/**
+ * GET /api/admin/users/:userId/characters — персонажи аккаунта с их «телефонами»:
+ * баланс, бизнесы, фракции. Нужен админке, чтобы начислять деньги конкретному персонажу.
+ */
+router.get('/users/:userId/characters', async (req, res) => {
+  const userId = parseInt(req.params.userId, 10);
+  if (!Number.isInteger(userId)) return res.status(400).json({ error: 'invalid_params' });
+  try {
+    const { rows } = await query(
+      `SELECT g.id, g.slot, g.full_name, g.status, g.passport_number, g.persona_user_id,
+              w.usd_balance,
+              (SELECT json_agg(json_build_object('id', b.id, 'name', b.name, 'role', m.role))
+                 FROM business_members m JOIN businesses b ON b.id = m.business_id AND b.status = 'approved'
+                WHERE m.user_id = g.persona_user_id) AS businesses,
+              (SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'role', m.role))
+                 FROM faction_members m JOIN factions f ON f.id = m.faction_id AND f.status = 'approved'
+                WHERE m.user_id = g.persona_user_id) AS factions
+       FROM gov_applications g
+       LEFT JOIN wallets w ON w.user_id = g.persona_user_id
+       WHERE g.user_id = $1 AND g.deleted_at IS NULL
+       ORDER BY g.slot, g.submitted_at DESC`,
+      [userId]
+    );
+    return res.json({ characters: rows.map((r) => ({
+      id: Number(r.id), slot: r.slot, fullName: r.full_name, status: r.status, passportNumber: r.passport_number,
+      personaUserId: r.persona_user_id ? Number(r.persona_user_id) : null,
+      balance: r.usd_balance != null ? Number(r.usd_balance) : null,
+      businesses: r.businesses || [], factions: r.factions || [],
+    })) });
+  } catch (e) {
+    console.error('[admin/characters] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
 router.post('/users/:userId/adjust-balance', async (req, res) => {
   if (!canManageMoney(req.user.role)) return res.status(403).json({ error: 'insufficient_role' });
-  const userId = parseInt(req.params.userId, 10);
+  const accountUserId = parseInt(req.params.userId, 10);
+  // body.personaUserId — кошелёк конкретного персонажа этого аккаунта (см. /characters).
+  let userId = accountUserId;
+  if (req.body?.personaUserId != null) {
+    const pid = parseInt(req.body.personaUserId, 10);
+    const own = await query('SELECT 1 FROM users WHERE id = $1 AND (id = $2 OR owner_user_id = $2)', [pid, accountUserId]);
+    if (!own.rows.length) return res.status(400).json({ error: 'invalid_character' });
+    userId = pid;
+  }
   const amount = Number(req.body?.amount);
   const note = req.body?.note ? String(req.body.note).slice(0, 200) : 'Admin adjustment';
   if (!Number.isFinite(amount) || amount === 0) return res.status(400).json({ error: 'invalid_amount' });
@@ -1755,6 +1834,206 @@ router.post('/maintenance', async (req, res) => {
     console.error('[admin/maintenance POST] error:', e);
     return res.status(500).json({ error: 'server_error' });
   }
+});
+
+
+// ────────────────────────────────────────────────────────────────
+// ЖУРНАЛ ПЕРЕПИСОК Telegram-клона (безопасность): отправка, правка,
+// удаление, пересылка, группы. Удалённые сообщения видны админам.
+// ────────────────────────────────────────────────────────────────
+router.get('/tg-log', async (req, res) => {
+  const limit = Math.min(parseInt(req.query.limit, 10) || 100, 300);
+  const before = parseInt(req.query.before, 10) || null;
+  const params = [];
+  const where = [];
+  if (req.query.action) { params.push(String(req.query.action)); where.push(`l.action = $${params.length}`); }
+  if (req.query.chatId) { params.push(parseInt(req.query.chatId, 10)); where.push(`l.chat_id = $${params.length}`); }
+  if (req.query.q) {
+    params.push('%' + String(req.query.q).slice(0, 100) + '%');
+    where.push(`(l.text_before ILIKE $${params.length} OR l.text_after ILIKE $${params.length} OR p.handle ILIKE $${params.length} OR p.display_name ILIKE $${params.length} OR c.title ILIKE $${params.length})`);
+  }
+  if (before) { params.push(before); where.push(`l.id < $${params.length}`); }
+  params.push(limit);
+  try {
+    const { rows } = await query(
+      `SELECT l.id, l.chat_id, l.message_id, l.action, l.text_before, l.text_after, l.meta, l.created_at,
+              p.display_name AS actor_name, p.handle AS actor_handle, au.tg_username AS actor_tg,
+              g.full_name AS actor_character,
+              c.kind AS chat_kind, c.title AS chat_title
+       FROM tg_message_log l
+       LEFT JOIN tg_profiles p ON p.user_id = l.actor_id
+       LEFT JOIN users u ON u.id = l.actor_id
+       LEFT JOIN users au ON au.id = COALESCE(u.owner_user_id, u.id)
+       LEFT JOIN gov_applications g ON g.persona_user_id = l.actor_id
+       LEFT JOIN tg_chats c ON c.id = l.chat_id
+       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+       ORDER BY l.id DESC LIMIT $${params.length}`,
+      params
+    );
+    return res.json({ log: rows });
+  } catch (e) {
+    console.error('[admin/tg-log] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+/** Переписка целиком (включая удалённые) — для разбора жалоб. */
+router.get('/tg-chats/:chatId/messages', async (req, res) => {
+  const chatId = parseInt(req.params.chatId, 10);
+  try {
+    const members = await query(
+      `SELECT m.user_id, p.display_name, p.handle FROM tg_chat_members m LEFT JOIN tg_profiles p ON p.user_id = m.user_id WHERE m.chat_id = $1`, [chatId]);
+    const { rows } = await query(
+      `SELECT m.id, m.sender_id, m.text, m.photo_url, m.voice_url, m.system, m.sent_at, m.edited_at, m.deleted_at, m.fwd_name,
+              p.display_name AS sender_name, p.handle AS sender_handle
+       FROM tg_messages m LEFT JOIN tg_profiles p ON p.user_id = m.sender_id
+       WHERE m.chat_id = $1 ORDER BY m.id DESC LIMIT 300`,
+      [chatId]
+    );
+    await logAction(req.user.uid, null, 'tg_chat_view', { chatId });
+    return res.json({ members: members.rows, messages: rows.reverse() });
+  } catch (e) {
+    console.error('[admin/tg-chat] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+/** Удалить сообщение у всех (модерация). */
+router.post('/tg-messages/:id/delete', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  try {
+    const { rows } = await query('UPDATE tg_messages SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING id, chat_id, text', [id]);
+    if (!rows.length) return res.status(404).json({ error: 'not_found' });
+    await query(`INSERT INTO tg_message_log (chat_id, message_id, actor_id, action, text_before, meta) VALUES ($1, $2, $3, 'admin_delete', $4, $5)`,
+      [rows[0].chat_id, id, req.user.uid, rows[0].text, JSON.stringify({ by: 'admin' })]);
+    await logAction(req.user.uid, null, 'tg_message_delete', { messageId: id, chatId: rows[0].chat_id });
+    require('../ws/hub').broadcastToChatParticipants(rows[0].chat_id, { type: 'message_deleted', chatId: Number(rows[0].chat_id), messageIds: [id] });
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error('[admin/tg-delete] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+
+/** Instagram Direct: последние сообщения (включая удалённые) — для разбора жалоб. */
+router.get('/ig-dm', async (req, res) => {
+  const params = [];
+  let where = '';
+  if (req.query.q) { params.push('%' + String(req.query.q).slice(0, 100) + '%'); where = `WHERE m.text ILIKE $1 OR s.handle ILIKE $1 OR r.handle ILIKE $1`; }
+  try {
+    const { rows } = await query(
+      `SELECT m.id, m.thread_id, m.text, m.post_id, m.created_at, m.deleted_at,
+              s.handle AS sender_handle, r.handle AS recipient_handle
+       FROM insta_dm_messages m
+       JOIN insta_dm_threads t ON t.id = m.thread_id
+       LEFT JOIN insta_profiles s ON s.user_id = m.sender_id
+       LEFT JOIN insta_profiles r ON r.user_id = CASE WHEN t.user_a = m.sender_id THEN t.user_b ELSE t.user_a END
+       ${where}
+       ORDER BY m.id DESC LIMIT 200`,
+      params
+    );
+    return res.json({ messages: rows });
+  } catch (e) {
+    console.error('[admin/ig-dm] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+
+// ────────────────────────────────────────────────────────────────
+// ПОЧТА CotCloud: вся переписка (включая удалённые) + удаление
+// ────────────────────────────────────────────────────────────────
+router.get('/mail', async (req, res) => {
+  const params = [];
+  let where = '';
+  if (req.query.q) { params.push('%' + String(req.query.q).slice(0, 100) + '%'); where = 'WHERE from_addr ILIKE $1 OR to_addr ILIKE $1 OR subject ILIKE $1 OR body ILIKE $1'; }
+  try {
+    const { rows } = await query(
+      `SELECT m.id, m.from_addr, m.to_addr, m.subject, m.body, m.created_at, m.read_at,
+              m.deleted_by_sender_at, m.deleted_by_recipient_at, m.deleted_by_admin_at,
+              fa.tg_username AS from_tg, ta.tg_username AS to_tg
+       FROM mail_messages m
+       LEFT JOIN users fu ON fu.id = m.from_user_id LEFT JOIN users fa ON fa.id = COALESCE(fu.owner_user_id, fu.id)
+       LEFT JOIN users tu ON tu.id = m.to_user_id LEFT JOIN users ta ON ta.id = COALESCE(tu.owner_user_id, tu.id)
+       ${where} ORDER BY m.id DESC LIMIT 200`,
+      params
+    );
+    return res.json({ messages: rows });
+  } catch (e) {
+    console.error('[admin/mail] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+router.post('/mail/:id/delete', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  try {
+    const { rows } = await query('UPDATE mail_messages SET deleted_by_admin_at = now(), deleted_by_admin_id = $2 WHERE id = $1 AND deleted_by_admin_at IS NULL RETURNING id, from_addr, to_addr, subject', [id, req.user.uid]);
+    if (!rows.length) return res.status(404).json({ error: 'not_found' });
+    await logAction(req.user.uid, null, 'mail_delete', rows[0]);
+    return res.json({ ok: true });
+  } catch (e) {
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+
+// ────────────────────────────────────────────────────────────────
+// ПРЕДМЕТЫ: каталог и выдача персонажам (инвентарь — routes/inventory.js)
+// ────────────────────────────────────────────────────────────────
+router.get('/items', async (req, res) => {
+  try {
+    const { rows } = await query('SELECT * FROM item_types ORDER BY id DESC');
+    const log = await query(
+      `SELECT l.*, t.name AS item_name, g.full_name AS actor_character FROM inventory_log l
+       LEFT JOIN item_types t ON t.id = l.item_type_id LEFT JOIN gov_applications g ON g.persona_user_id = l.actor_id
+       ORDER BY l.id DESC LIMIT 60`);
+    return res.json({ items: rows, log: log.rows });
+  } catch (e) { return res.status(500).json({ error: 'server_error' }); }
+});
+router.post('/items', async (req, res) => {
+  if (!canManageMoney(req.user.role)) return res.status(403).json({ error: 'insufficient_role' });
+  const b = req.body || {};
+  const name = String(b.name || '').trim().slice(0, 60);
+  if (!name) return res.status(400).json({ error: 'name_required' });
+  try {
+    const { rows } = await query(
+      `INSERT INTO item_types (name, description, category, icon, color, stackable, max_stack, tradable)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [name, String(b.description || '').slice(0, 300), String(b.category || 'misc').slice(0, 30), String(b.icon || 'box').slice(0, 20),
+        /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#5e5ce6', b.stackable !== false, Math.max(1, Math.min(999, parseInt(b.maxStack, 10) || 99)), b.tradable !== false]
+    );
+    await logAction(req.user.uid, null, 'item_type_create', { id: rows[0].id, name });
+    return res.status(201).json({ item: rows[0] });
+  } catch (e) { return res.status(500).json({ error: 'server_error' }); }
+});
+/** POST /api/admin/items/:id/give { passport, quantity } — выдать предмет персонажу */
+router.post('/items/:id/give', async (req, res) => {
+  if (!canManageMoney(req.user.role)) return res.status(403).json({ error: 'insufficient_role' });
+  const typeId = parseInt(req.params.id, 10);
+  const qty = Math.max(1, Math.min(9999, parseInt(req.body?.quantity, 10) || 1));
+  const { pool } = require('../db/pool');
+  const inv = require('./inventory');
+  const client = await pool.connect();
+  try {
+    const t = await query('SELECT * FROM item_types WHERE id = $1', [typeId]);
+    if (!t.rows.length) return res.status(404).json({ error: 'item_not_found' });
+    const p = await query(`SELECT persona_user_id, full_name FROM gov_applications WHERE passport_number = $1 AND status = 'approved' AND deleted_at IS NULL`, [parseInt(req.body?.passport, 10)]);
+    if (!p.rows.length || !p.rows[0].persona_user_id) return res.status(404).json({ error: 'passport_not_found' });
+    const pid = Number(p.rows[0].persona_user_id);
+    await client.query('BEGIN');
+    const ok = await inv.putInto(client, 'character', pid, t.rows[0], qty);
+    if (!ok) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'no_space' }); }
+    await client.query(`INSERT INTO inventory_log (actor_id, action, item_type_id, quantity, to_kind, to_id) VALUES ($1, 'admin_give', $2, $3, 'character', $4)`, [req.user.uid, typeId, qty, pid]);
+    await client.query('COMMIT');
+    await logAction(req.user.uid, pid, 'item_give', { item: t.rows[0].name, qty });
+    require('../phoneNotify').deliver({ userId: pid, category: 'admin', app: 'inventory', title: 'Получен предмет', body: `${t.rows[0].name} × ${qty}`, botText: `<b>Получен предмет</b>\n${t.rows[0].name} × ${qty}` }).catch(() => {});
+    return res.json({ ok: true, character: p.rows[0].full_name });
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('[admin/items/give] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  } finally { client.release(); }
 });
 
 module.exports = router;

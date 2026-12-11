@@ -118,6 +118,43 @@ router.post('/image', requireAuth, (req, res) => {
 });
 
 /**
+ * POST /api/upload/audio — голосовые сообщения Telegram-клона.
+ * multipart field "audio": webm/ogg/mp4/mpeg, до 2 МБ (~1–2 минуты). Сжатия нет.
+ */
+const AUDIO_MIME = { 'audio/webm': '.webm', 'audio/ogg': '.ogg', 'audio/mp4': '.m4a', 'audio/mpeg': '.mp3', 'audio/aac': '.aac', 'video/webm': '.webm' };
+const uploadAudio = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const base = String(file.mimetype || '').split(';')[0];
+    if (!AUDIO_MIME[base]) return cb(new Error('unsupported_file_type'));
+    cb(null, true);
+  },
+});
+router.post('/audio', requireAuth, (req, res) => {
+  uploadAudio.single('audio')(req, res, async (err) => {
+    if (err) {
+      const msg = err.message === 'unsupported_file_type' ? 'unsupported_file_type' : (err.code === 'LIMIT_FILE_SIZE' ? 'file_too_large' : 'upload_failed');
+      return res.status(400).json({ error: msg });
+    }
+    if (!req.file) return res.status(400).json({ error: 'no_file' });
+    const base = String(req.file.mimetype).split(';')[0];
+    const ext = AUDIO_MIME[base];
+    const mime = base === 'video/webm' ? 'audio/webm' : base;
+    try {
+      const { rows } = await query(
+        `INSERT INTO uploads (owner_id, filename, mime_type, data) VALUES ($1, $2, $3, $4) RETURNING id`,
+        [req.user.uid, `${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`, mime, req.file.buffer]
+      );
+      return res.json({ url: `/api/upload/${rows[0].id}${ext}` });
+    } catch (e) {
+      console.error('[upload/audio] failed:', e);
+      return res.status(500).json({ error: 'server_error' });
+    }
+  });
+});
+
+/**
  * GET /api/upload/:idWithExt — отдаёт содержимое файла из БД.
  * :idWithExt — вида "123.jpg" (расширение игнорируется, используется только для красоты
  * URL и корректных превью-иконок в некоторых клиентах; реальный content-type берётся

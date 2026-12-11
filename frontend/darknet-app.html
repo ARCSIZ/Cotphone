@@ -496,6 +496,41 @@ body.app-hidden .skeleton-line{ animation-play-state:paused !important; }
   border:1px solid rgba(255,255,255,.09); color:#fff; font-size:16px; font-family:inherit;
 }
 .gx-desc-counter{ font-size:10.5px; color:rgba(255,255,255,.3); text-align:right; margin-top:3px; }
+
+/* ── Две строки в шапке: 5 вкладок не помещаются рядом с заголовком ── */
+.header{ height:96px; flex-direction:column; align-items:stretch; justify-content:center; gap:8px; padding:6px 14px 8px; }
+.header-title{ height:30px; }
+.header-tabs{ overflow-x:auto; scrollbar-width:none; }
+.header-tab{ flex:1; text-align:center; white-space:nowrap; padding:7px 8px; }
+.view{ top:96px; }
+.empty-hint-icon svg{ width:40px; height:40px; opacity:.55; }
+/* Форум / Бизнес */
+.dn-chips{ display:flex; gap:6px; overflow-x:auto; padding-bottom:10px; scrollbar-width:none; }
+.dn-chip{ flex-shrink:0; padding:6px 12px; border-radius:999px; font-size:12.5px; font-weight:700; color:rgba(255,255,255,.55); background:var(--card); border:1px solid var(--card-line); cursor:pointer; }
+.dn-chip.active{ color:#fff; background:rgba(155,123,255,.22); border-color:rgba(155,123,255,.45); }
+.dn-card{ background:var(--card); border:1px solid var(--card-line); border-radius:14px; padding:12px 13px; margin-bottom:9px; cursor:pointer; transition:transform .12s, background .12s; }
+.dn-card:active{ transform:scale(.985); background:rgba(255,255,255,.07); }
+.dn-meta{ font-family:var(--mono); font-size:11px; color:rgba(79,255,160,.75); display:flex; gap:8px; flex-wrap:wrap; }
+.dn-meta .op{ color:var(--accent); }
+.dn-title{ font-size:15px; font-weight:800; margin:5px 0 4px; line-height:1.25; word-break:break-word; }
+.dn-text{ font-size:13.5px; color:rgba(255,255,255,.72); line-height:1.4; white-space:pre-wrap; word-break:break-word; user-select:text; }
+.dn-lock{ font-family:var(--mono); font-size:10.5px; color:var(--danger); }
+.dn-btn{ border:0; border-radius:12px; padding:11px 14px; font-size:14px; font-weight:800; color:#fff; background:linear-gradient(135deg,var(--accent),var(--accent-2)); cursor:pointer; font-family:inherit; }
+.dn-btn.ghost{ background:var(--card); border:1px solid var(--card-line); color:rgba(255,255,255,.8); }
+.dn-btn.danger{ background:rgba(255,92,92,.14); color:var(--danger); border:1px solid rgba(255,92,92,.3); }
+.dn-btn:disabled{ opacity:.45; }
+.dn-in{ width:100%; background:rgba(255,255,255,.05); border:1px solid var(--card-line); border-radius:11px; padding:11px 12px; color:#fff; font-size:15px; font-family:inherit; margin-bottom:9px; user-select:text; }
+textarea.dn-in{ min-height:96px; resize:none; }
+.dn-back{ display:inline-flex; align-items:center; gap:6px; color:var(--accent); font-weight:700; font-size:14px; cursor:pointer; margin-bottom:10px; }
+.dn-reply-bar{ position:absolute; left:0; right:0; bottom:0; display:flex; gap:8px; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); background:rgba(6,5,10,.96); border-top:1px solid var(--card-line); z-index:50; }
+.dn-reply-bar .dn-in{ margin:0; flex:1; }
+.dn-kv{ display:flex; justify-content:space-between; font-size:13px; padding:7px 0; border-bottom:1px solid rgba(255,255,255,.05); }
+.dn-kv b{ font-family:var(--mono); color:var(--acid); }
+.dn-row{ display:flex; gap:8px; }
+.dn-row > *{ flex:1; }
+.dn-hint{ font-size:12.5px; color:rgba(255,255,255,.45); line-height:1.45; margin:4px 2px 12px; }
+.dn-fab{ position:absolute; right:16px; bottom:calc(18px + env(safe-area-inset-bottom)); z-index:60; width:54px; height:54px; border-radius:50%; border:0; background:linear-gradient(155deg,var(--accent),var(--accent-2)); box-shadow:0 8px 22px rgba(79,47,216,.45); display:none; align-items:center; justify-content:center; cursor:pointer; }
+.dn-fab.show{ display:flex; }
 </style>
 </head>
 <body data-page="darknet">
@@ -508,6 +543,8 @@ body.app-hidden .skeleton-line{ animation-play-state:paused !important; }
       <div class="header-tab active" id="tabMarket" onclick="switchTab('market')">Рынок</div>
       <div class="header-tab" id="tabMine" onclick="switchTab('mine')">Мои</div>
       <div class="header-tab" id="tabGangs" onclick="switchTab('gangs')">Банды</div>
+      <div class="header-tab" data-tab="forum" onclick="switchTab('forum')">Форум</div>
+      <div class="header-tab" data-tab="biz" onclick="switchTab('biz')">Бизнес</div>
     </div>
   </div>
 
@@ -516,12 +553,12 @@ body.app-hidden .skeleton-line{ animation-play-state:paused !important; }
     <div id="marketSkeleton" class="skeleton-grid"></div>
     <div class="market-grid" id="marketGrid"></div>
     <div class="empty-hint" id="marketEmpty">
-      <div class="empty-hint-icon">🕳️</div>
+      <div class="empty-hint-icon"><svg viewBox="0 0 24 24" fill="none"><ellipse cx="12" cy="13" rx="9" ry="5" stroke="#9B7BFF" stroke-width="1.6"/><ellipse cx="12" cy="13" rx="4" ry="2" fill="#9B7BFF" opacity=".5"/></svg></div>
       <div class="empty-hint-text">Пока пусто</div>
       <div class="empty-hint-sub">Никто ещё ничего не выставил. Будьте первым.</div>
     </div>
     <div class="error-hint" id="marketError">
-      <div class="empty-hint-icon">⚠️</div>
+      <div class="empty-hint-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3 2 20h20L12 3Z" stroke="#FF5C5C" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.2v.1" stroke="#FF5C5C" stroke-width="1.8" stroke-linecap="round"/></svg></div>
       <div class="empty-hint-text">Не удалось загрузить рынок</div>
     </div>
   </div>
@@ -530,7 +567,7 @@ body.app-hidden .skeleton-line{ animation-play-state:paused !important; }
   <div class="view" id="viewMine">
     <div id="mineList"></div>
     <div class="empty-hint" id="mineEmpty">
-      <div class="empty-hint-icon">📦</div>
+      <div class="empty-hint-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" stroke="#9B7BFF" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 7.5 12 12l9-4.5M12 12v9" stroke="#9B7BFF" stroke-width="1.6"/></svg></div>
       <div class="empty-hint-text">У вас пока нет объявлений</div>
       <div class="empty-hint-sub">Нажмите + и выставьте первый товар.</div>
     </div>
@@ -585,7 +622,7 @@ body.app-hidden .skeleton-line{ animation-play-state:paused !important; }
   
   <div class="username-gate" id="usernameGate">
     <div class="gate-card">
-      <div class="gate-icon">🔒</div>
+      <div class="gate-icon"><svg width="34" height="34" viewBox="0 0 24 24" fill="none"><rect x="5" y="10.5" width="14" height="10" rx="2.5" stroke="#9B7BFF" stroke-width="1.7"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3" stroke="#9B7BFF" stroke-width="1.7"/></svg></div>
       <div class="gate-title">Нужен профиль в Telegram</div>
       <div class="gate-sub">Чтобы покупатели могли написать вам напрямую, пройдите регистрацию (@username) в приложении Telegram — сейчас у вашего аккаунта её нет.</div>
       <div class="gate-close" id="usernameGateClose">Понятно</div>
@@ -626,6 +663,9 @@ body.app-hidden .skeleton-line{ animation-play-state:paused !important; }
   <div class="invite-gate-counter" id="gateCounter" style="display:none;"></div>
 </div>
 
+<div class="view" id="viewForum" data-view="forum"></div>
+<div class="view" id="viewBiz" data-view="biz"></div>
 <script src="main.js"></script>
+<script src="darknet-plus.js"></script>
 </body>
 </html>

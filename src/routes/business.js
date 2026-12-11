@@ -4,6 +4,7 @@ const { query, pool } = require('../db/pool');
 const { payoutBusiness } = require('../businessPayroll');
 const { sendTelegramMessage } = require('../notifications');
 
+const limits = require('../limits');
 const router = express.Router();
 router.use(requireAuth);
 // Как и криминальные фракции/гос-фракции: приложением "Business" можно
@@ -27,6 +28,21 @@ function isHttpUrl(v) {
 }
 
 /** Моя живая заявка/бизнес (любой статус, кроме давно удалённых). */
+/** Все бизнесы персонажа (до limits.BUSINESS_PER_CHARACTER). */
+async function getMyMemberships(userId) {
+  const { rows } = await query(
+    `SELECT m.id AS member_id, m.role, m.salary_amount, m.salary_interval_days,
+            m.salary_debt, m.next_pay_at, m.last_paid_at, m.joined_at,
+            b.id AS business_id, b.name, b.character_name, b.description, b.is_legal,
+            b.location_text, b.avatar_url, b.balance, b.owner_id
+     FROM business_members m
+     JOIN businesses b ON b.id = m.business_id AND b.status = 'approved'
+     WHERE m.user_id = $1
+     ORDER BY (m.role = 'owner') DESC, m.joined_at ASC`,
+    [userId]
+  );
+  return rows;
+}
 async function getMyBusinessApplication(userId) {
   const { rows } = await query(
     `SELECT b.id, b.name, b.character_name, b.description, b.is_legal, b.location_text,
@@ -90,14 +106,9 @@ router.post('/', async (req, res) => {
   if (avatarUrl && !isValidAvatar(avatarUrl)) return res.status(400).json({ error: 'invalid_avatar' });
 
   try {
-    // Игрок, уже состоящий сотрудником в чужом бизнесе, не может создать
-    // свой — иначе он окажется одновременно в двух бизнесах.
-    const existingMembership = await query(
-      'SELECT 1 FROM business_members WHERE user_id = $1',
-      [req.user.uid]
-    );
-    if (existingMembership.rows.length > 0) {
-      return res.status(409).json({ error: 'already_in_another_business' });
+    // Лимит: до 2 бизнесов на персонажа (вместе с заявками на рассмотрении).
+    if (!(await limits.canHoldAnotherBusiness(req.user.uid))) {
+      return res.status(409).json({ error: 'business_limit', limit: limits.BUSINESS_PER_CHARACTER });
     }
 
     const { rows } = await query(
@@ -147,17 +158,20 @@ router.get('/', async (req, res) => {
 /** GET /api/business/mine — моя заявка (если подавал) + моё членство */
 router.get('/mine', async (req, res) => {
   try {
+    // У персонажа может быть до 2 бизнесов (свои + где он сотрудник).
+    // ?id=<businessId> выбирает, какой из них показать в «Моём бизнесе».
     const application = await getMyBusinessApplication(req.user.uid);
-    const membership = await getMyMembership(req.user.uid);
-    // Отклонённая заявка не мешает подать новую — блокируют только живая
-    // заявка на рассмотрении, уже одобренный бизнес у этого владельца, или
-    // членство (в т.ч. рядовое) в чужом бизнесе.
-    const blocksNew = (application && application.status !== 'rejected') ||
-                      !!membership;
+    const memberships = await getMyMemberships(req.user.uid);
+    const wanted = parseInt(req.query.id, 10);
+    const membership = memberships.find((m) => m.business_id === wanted) || memberships[0] || null;
+    const used = await limits.businessSlotsUsed(req.user.uid);
     return res.json({
       application,
       membership,
-      canCreate: !blocksNew,
+      memberships: memberships.map((m) => ({ business_id: m.business_id, name: m.name, role: m.role, avatar_url: m.avatar_url })),
+      limit: limits.BUSINESS_PER_CHARACTER,
+      used,
+      canCreate: used < limits.BUSINESS_PER_CHARACTER,
     });
   } catch (e) {
     console.error('[business/mine] error:', e);
@@ -210,14 +224,9 @@ router.post('/invites/:id/accept', async (req, res) => {
       [invite.business_id, req.user.uid]
     );
     if (already.rows.length === 0) {
-      // Не даём принять приглашение, если игрок тем временем уже вступил
-      // в ДРУГОЙ бизнес (например, принял более раннее приглашение).
-      const elsewhere = await query(
-        'SELECT 1 FROM business_members WHERE user_id = $1 AND business_id != $2',
-        [req.user.uid, invite.business_id]
-      );
-      if (elsewhere.rows.length > 0) {
-        return res.status(409).json({ error: 'already_in_another_business' });
+      // Лимит бизнесов на персонажа.
+      if (!(await limits.canHoldAnotherBusiness(req.user.uid))) {
+        return res.status(409).json({ error: 'business_limit', limit: limits.BUSINESS_PER_CHARACTER });
       }
       try {
         await query(
@@ -305,7 +314,7 @@ router.get('/:id(\\d+)', async (req, res) => {
          LEFT JOIN tg_profiles p ON p.user_id = m.user_id
          LEFT JOIN LATERAL (
            SELECT full_name, passport_number FROM gov_applications
-           WHERE user_id = m.user_id AND status = 'approved' AND deleted_at IS NULL
+           WHERE persona_user_id = m.user_id AND status = 'approved' AND deleted_at IS NULL
            ORDER BY submitted_at DESC LIMIT 1
          ) g ON true
          WHERE m.business_id = $1
@@ -346,24 +355,24 @@ router.get('/:id(\\d+)/search-users', async (req, res) => {
     if (bizRes.rows[0].owner_id !== req.user.uid) return res.status(403).json({ error: 'owner_only' });
 
     const { rows } = await query(
-      `SELECT DISTINCT g.user_id, g.full_name, g.passport_number,
+      `SELECT DISTINCT g.persona_user_id AS user_id, g.full_name, g.passport_number,
               COALESCE(p.display_name, u.tg_first_name, 'Игрок') AS display_name,
               u.tg_username
        FROM gov_applications g
        JOIN users u ON u.id = g.user_id AND u.is_banned = FALSE
-       LEFT JOIN tg_profiles p ON p.user_id = g.user_id
-       WHERE g.status = 'approved' AND g.deleted_at IS NULL
+       LEFT JOIN tg_profiles p ON p.user_id = g.persona_user_id
+       WHERE g.status = 'approved' AND g.deleted_at IS NULL AND g.persona_user_id IS NOT NULL
          AND (
            g.passport_number::text LIKE $1
            OR lower(g.full_name) LIKE lower($2)
            OR lower(u.tg_username) LIKE lower($2)
          )
          AND NOT EXISTS (
-           SELECT 1 FROM business_members m WHERE m.user_id = g.user_id
+           SELECT 1 FROM business_members m WHERE m.user_id = g.persona_user_id
          )
          AND NOT EXISTS (
            SELECT 1 FROM business_invites iv
-           WHERE iv.business_id = $3 AND iv.user_id = g.user_id AND iv.status = 'pending'
+           WHERE iv.business_id = $3 AND iv.user_id = g.persona_user_id AND iv.status = 'pending'
          )
        ORDER BY g.full_name LIMIT 10`,
       [`${q}%`, `%${q}%`, businessId]
@@ -393,11 +402,8 @@ router.post('/:id(\\d+)/invite', async (req, res) => {
       [businessId, userId]
     );
     if (member.rows.length > 0) return res.status(409).json({ error: 'already_member' });
-    const elsewhere = await query(
-      'SELECT 1 FROM business_members WHERE user_id = $1',
-      [userId]
-    );
-    if (elsewhere.rows.length > 0) {
+    const full = !(await limits.canHoldAnotherBusiness(userId));
+    if (full) {
       return res.status(409).json({ error: 'user_in_another_business' });
     }
 

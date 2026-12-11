@@ -119,7 +119,7 @@ router.post('/onboard', requireAuth, async (req, res) => {
     // Тех, кто уже прошёл онбординг раньше (до введения этого правила), это
     // не трогает — проверяем только на входе в сам онбординг.
     const approved = await query(
-      `SELECT id FROM gov_applications WHERE user_id = $1 AND status = 'approved' AND deleted_at IS NULL LIMIT 1`,
+      `SELECT id FROM gov_applications WHERE persona_user_id = $1 AND status = 'approved' AND deleted_at IS NULL LIMIT 1`,
       [req.user.uid]
     );
     if (approved.rows.length === 0) {
@@ -671,6 +671,136 @@ router.delete('/comments/:id', requireAuth, async (req, res) => {
     return res.json({ ok: true, postId: rows[0].post_id });
   } catch (e) {
     console.error('[instagram/comments DELETE] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+
+// ════════════════════════════════════════════════════════════════
+// DIRECT — личные сообщения (как в Instagram): треды, сообщения,
+// «поделиться публикацией». Удалённые сообщения остаются для админов.
+// ════════════════════════════════════════════════════════════════
+async function igThreadFor(a, b) {
+  const x = Math.min(a, b), y = Math.max(a, b);
+  const ex = await query('SELECT id FROM insta_dm_threads WHERE user_a = $1 AND user_b = $2', [x, y]);
+  if (ex.rows.length) return Number(ex.rows[0].id);
+  const ins = await query('INSERT INTO insta_dm_threads (user_a, user_b) VALUES ($1, $2) ON CONFLICT (user_a, user_b) DO UPDATE SET user_a = EXCLUDED.user_a RETURNING id', [x, y]);
+  return Number(ins.rows[0].id);
+}
+async function igThreadMember(threadId, uid) {
+  const { rows } = await query('SELECT * FROM insta_dm_threads WHERE id = $1 AND (user_a = $2 OR user_b = $2)', [threadId, uid]);
+  return rows[0] || null;
+}
+const IG_MSG_SELECT = `SELECT m.id, m.thread_id, m.sender_id, m.text, m.post_id, m.created_at, m.read_at,
+    p.image_url AS post_image, p.caption AS post_caption, pp.handle AS post_handle
+  FROM insta_dm_messages m
+  LEFT JOIN insta_posts p ON p.id = m.post_id
+  LEFT JOIN insta_profiles pp ON pp.user_id = p.user_id`;
+
+/** GET /api/instagram/dm — список диалогов */
+router.get('/dm', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await query(
+      `SELECT t.id AS thread_id, o.user_id AS other_id, o.handle AS other_handle, o.display_name AS other_name, o.avatar_url AS other_avatar,
+              lm.text AS last_text, lm.post_id AS last_post, lm.sender_id AS last_sender, lm.created_at AS last_at,
+              (SELECT count(*)::int FROM insta_dm_messages x WHERE x.thread_id = t.id AND x.sender_id <> $1 AND x.read_at IS NULL AND x.deleted_at IS NULL) AS unread
+       FROM insta_dm_threads t
+       JOIN insta_profiles o ON o.user_id = CASE WHEN t.user_a = $1 THEN t.user_b ELSE t.user_a END
+       LEFT JOIN LATERAL (SELECT * FROM insta_dm_messages m WHERE m.thread_id = t.id AND m.deleted_at IS NULL ORDER BY m.id DESC LIMIT 1) lm ON true
+       WHERE (t.user_a = $1 OR t.user_b = $1) AND lm.id IS NOT NULL
+       ORDER BY lm.created_at DESC`,
+      [req.user.uid]
+    );
+    return res.json({ threads: rows });
+  } catch (e) {
+    console.error('[instagram/dm] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+/** POST /api/instagram/dm/open { userId } — найти/создать диалог */
+router.post('/dm/open', requireAuth, async (req, res) => {
+  const other = parseInt(req.body?.userId, 10);
+  if (!Number.isInteger(other) || other === Number(req.user.uid)) return res.status(400).json({ error: 'invalid_user' });
+  try {
+    const ex = await query('SELECT user_id, handle, display_name, avatar_url FROM insta_profiles WHERE user_id = $1', [other]);
+    if (!ex.rows.length) return res.status(404).json({ error: 'user_not_found' });
+    const threadId = await igThreadFor(Number(req.user.uid), other);
+    return res.json({ threadId, other: ex.rows[0] });
+  } catch (e) {
+    console.error('[instagram/dm/open] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+/** GET /api/instagram/dm/:threadId/messages?before= */
+router.get('/dm/:threadId(\\d+)/messages', requireAuth, async (req, res) => {
+  const threadId = parseInt(req.params.threadId, 10);
+  const before = parseInt(req.query.before, 10) || null;
+  try {
+    const t = await igThreadMember(threadId, req.user.uid);
+    if (!t) return res.status(403).json({ error: 'not_a_member' });
+    const params = [threadId];
+    let sql = `${IG_MSG_SELECT} WHERE m.thread_id = $1 AND m.deleted_at IS NULL`;
+    if (before) { params.push(before); sql += ` AND m.id < $2`; }
+    sql += ' ORDER BY m.id DESC LIMIT 60';
+    const { rows } = await query(sql, params);
+    await query('UPDATE insta_dm_messages SET read_at = now() WHERE thread_id = $1 AND sender_id <> $2 AND read_at IS NULL', [threadId, req.user.uid]);
+    const otherId = Number(t.user_a) === Number(req.user.uid) ? t.user_b : t.user_a;
+    const o = await query('SELECT user_id, handle, display_name, avatar_url FROM insta_profiles WHERE user_id = $1', [otherId]);
+    return res.json({ messages: rows.reverse(), other: o.rows[0] || null });
+  } catch (e) {
+    console.error('[instagram/dm/messages] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+/** POST /api/instagram/dm/:threadId/messages { text?, postId? } */
+router.post('/dm/:threadId(\\d+)/messages', requireAuth, async (req, res) => {
+  const threadId = parseInt(req.params.threadId, 10);
+  const text = String(req.body?.text || '').trim().slice(0, 2000);
+  const postId = req.body?.postId ? parseInt(req.body.postId, 10) : null;
+  if (!text && !postId) return res.status(400).json({ error: 'empty_message' });
+  try {
+    const t = await igThreadMember(threadId, req.user.uid);
+    if (!t) return res.status(403).json({ error: 'not_a_member' });
+    if (postId) {
+      const p = await query('SELECT id FROM insta_posts WHERE id = $1', [postId]);
+      if (!p.rows.length) return res.status(404).json({ error: 'post_not_found' });
+    }
+    const ins = await query('INSERT INTO insta_dm_messages (thread_id, sender_id, text, post_id) VALUES ($1, $2, $3, $4) RETURNING id', [threadId, req.user.uid, text || null, postId]);
+    const { rows } = await query(`${IG_MSG_SELECT} WHERE m.id = $1`, [ins.rows[0].id]);
+    const message = rows[0];
+    const otherId = Number(t.user_a) === Number(req.user.uid) ? Number(t.user_b) : Number(t.user_a);
+    try { require('../ws/hub').sendTo(otherId, { type: 'ig-dm', threadId, message }); } catch (e) { /* noop */ }
+    const me = await query('SELECT handle FROM insta_profiles WHERE user_id = $1', [req.user.uid]);
+    const handle = me.rows[0] ? me.rows[0].handle : 'пользователь';
+    deliver({
+      userId: otherId, category: 'instagram', app: 'instagram', group: 'igdm:' + threadId,
+      title: handle, body: text || 'Поделился(-ась) публикацией', data: { threadId },
+      botText: `<b>Instagram · ${handle}</b>\n${(text || 'Поделился(-ась) публикацией').replace(/</g, '&lt;')}`,
+    }).catch(() => {});
+    return res.status(201).json({ message });
+  } catch (e) {
+    console.error('[instagram/dm/send] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+/** DELETE /api/instagram/dm/messages/:id — удалить своё сообщение */
+router.delete('/dm/messages/:id(\\d+)', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await query('UPDATE insta_dm_messages SET deleted_at = now() WHERE id = $1 AND sender_id = $2 AND deleted_at IS NULL RETURNING thread_id', [parseInt(req.params.id, 10), req.user.uid]);
+    if (!rows.length) return res.status(404).json({ error: 'not_found' });
+    const t = await query('SELECT user_a, user_b FROM insta_dm_threads WHERE id = $1', [rows[0].thread_id]);
+    const tt = t.rows[0];
+    if (tt) {
+      const otherId = Number(tt.user_a) === Number(req.user.uid) ? Number(tt.user_b) : Number(tt.user_a);
+      try { require('../ws/hub').sendTo(otherId, { type: 'ig-dm-deleted', threadId: Number(rows[0].thread_id), messageId: parseInt(req.params.id, 10) }); } catch (e) { /* noop */ }
+    }
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error('[instagram/dm/delete] error:', e);
     return res.status(500).json({ error: 'server_error' });
   }
 });

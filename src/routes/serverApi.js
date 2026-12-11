@@ -84,7 +84,7 @@ async function findApprovedApplication(nick) {
   const clean = normalizeNick(nick);
   if (!clean) return null;
   const { rows } = await query(
-    `SELECT id, user_id, passport_number, full_name,
+    `SELECT id, COALESCE(persona_user_id, user_id) AS user_id, passport_number, full_name,
             form_data->>'robloxNick' AS roblox_nick,
             form_data->>'photo' AS form_data_photo
      FROM gov_applications
@@ -161,7 +161,7 @@ router.post('/pay', requireServerKey, async (req, res) => {
     let recipientApp;
     if (/^\d+$/.test(target)) {
       const { rows } = await query(
-        `SELECT id, user_id, passport_number, full_name FROM gov_applications
+        `SELECT id, COALESCE(persona_user_id, user_id) AS user_id, passport_number, full_name FROM gov_applications
          WHERE status = 'approved' AND deleted_at IS NULL AND passport_number = $1
          ORDER BY submitted_at DESC LIMIT 1`,
         [Number(target)]

@@ -12,6 +12,19 @@
   'use strict';
 
   const STORE_KEY = 'phone_settings_v1';
+  // У каждого персонажа свой «телефон»: обои, тема, порядок иконок и т.д.
+  // хранятся под ключом phone_settings_v1:c<id анкеты>. Активный персонаж
+  // запоминается в ACTIVE_KEY (его выставляет phone-characters.js после входа).
+  // Новый персонаж начинает с общих настроек устройства (старый ключ STORE_KEY).
+  const ACTIVE_KEY = 'phone_active_character_v1';
+  function activeCharacterId() { try { return localStorage.getItem(ACTIVE_KEY) || null; } catch (e) { return null; } }
+  function storeKey() { const c = activeCharacterId(); return c ? STORE_KEY + ':c' + c : STORE_KEY; }
+  function setActiveCharacterId(id) {
+    const v = id == null ? null : String(id);
+    if (v === activeCharacterId()) return false;
+    try { if (v) localStorage.setItem(ACTIVE_KEY, v); else localStorage.removeItem(ACTIVE_KEY); } catch (e) { /* noop */ }
+    return true;
+  }
   const CUSTOM_KEY = 'phone_wallpapers_custom_v1'; // свои обои с устройства (сжатые JPEG data URL)
   const MAX_CUSTOM = 6;
   const API_BASE = 'https://cotphone.fly.dev';
@@ -254,7 +267,7 @@
     { id: 'wallet', name: 'Wallet' }, { id: 'telegram', name: 'Telegram' }, { id: 'gov', name: 'USA.gov' },
     { id: 'map', name: 'Карты' }, { id: 'instagram', name: 'Instagram' }, { id: 'forbes', name: 'Forbes' },
     { id: 'vpn', name: 'VPN' }, { id: 'business', name: 'Business' }, { id: 'darknet', name: 'Даркнет' },
-    { id: 'admin', name: 'Админ' }, { id: 'settings', name: 'Настройки' },
+    { id: 'admin', name: 'Админ' }, { id: 'mail', name: 'Почта' }, { id: 'inventory', name: 'Инвентарь' }, { id: 'settings', name: 'Настройки' },
   ];
   // Кнопка «Действие»: приложение или системное действие
   const ACTIONS = [
@@ -273,7 +286,7 @@
     notifSound: true,      // звук уведомлений на телефоне
     cc: {                  // пункт управления
       airplane: false, wifi: true, cellular: true, bluetooth: true, hotspot: false, airdrop: false,
-      rotationLock: false, silent: false, focus: false, brightness: 1,
+      rotationLock: false, silent: false, focus: false, lowPower: false, brightness: 1,
     },
     iconSize: 'small',
     theme: 'classic',
@@ -323,14 +336,14 @@
 
   function load() {
     try {
-      const raw = localStorage.getItem(STORE_KEY);
+      const raw = localStorage.getItem(storeKey()) || localStorage.getItem(STORE_KEY);
       if (raw) return sanitize(JSON.parse(raw));
     } catch (e) { /* повреждённые данные — берём умолчания */ }
     return clone(DEFAULTS);
   }
   function save(s) {
     const clean = sanitize(s);
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(clean)); } catch (e) { /* приватный режим */ }
+    try { localStorage.setItem(storeKey(), JSON.stringify(clean)); } catch (e) { /* приватный режим */ }
     return clean;
   }
 
@@ -444,7 +457,7 @@
   function onChange(cb) { listeners.push(cb); }
   function emit(s) { listeners.forEach((cb) => { try { cb(s); } catch (e) { console.error(e); } }); }
   window.addEventListener('storage', (e) => {
-    if (e.key === STORE_KEY) emit(load());
+    if (e.key === storeKey()) emit(load());
   });
   window.addEventListener('message', (e) => {
     if (e.origin !== window.location.origin) return;
@@ -465,7 +478,7 @@
   }
 
   window.PhoneSettings = {
-    STORE_KEY, DEFAULTS, THEMES, PAIRS, COLORS, GRADIENTS, ACCENTS, APPS, ACTIONS, API_BASE,
+    STORE_KEY, storeKey, activeCharacterId, setActiveCharacterId, DEFAULTS, THEMES, PAIRS, COLORS, GRADIENTS, ACCENTS, APPS, ACTIONS, API_BASE,
     listCustom, getCustom, addCustomFromFile, removeCustom,
     load, save, commit, sanitize, merge, clone, onChange,
     wallpaperCss, pairPreviewCss, themeVars, applyThemeVars, getTheme,

@@ -183,7 +183,7 @@ CREATE INDEX IF NOT EXISTS idx_insta_follows_followee ON insta_follows(followee_
 -- ============================================================
 CREATE TABLE IF NOT EXISTS wallets (
   user_id        BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  usd_balance    NUMERIC(18,2) NOT NULL DEFAULT 1000.00,  -- стартовый баланс $1000
+  usd_balance    NUMERIC(18,2) NOT NULL DEFAULT 4500.00,  -- стартовый капитал персонажа $4500
   stars_balance  BIGINT NOT NULL DEFAULT 0,               -- баланс Telegram Stars (для покупки подарков/NFT)
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -832,4 +832,272 @@ CREATE TABLE IF NOT EXISTS cotphone_accounts (
   bot_prefs              JSONB NOT NULL DEFAULT '{}'::jsonb,  -- { messages:bool, money:bool, admin:bool, instagram:bool, system:bool }
   bot_silent             BOOLEAN NOT NULL DEFAULT false,      -- присылать в бота без звука
   updated_at             TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ═══════════════════════════════════════════════════════════════
+-- Персонажи как отдельные «телефоны» (до 3 на аккаунт).
+-- У каждого одобренного персонажа свой users-ряд («персона»): свой кошелёк,
+-- Telegram/Instagram-профили, уведомления, бизнесы/фракции. Первый персонаж
+-- аккаунта использует сам аккаунт (users.id аккаунта) — поэтому все уже
+-- существующие данные игрока остаются у его первого персонажа без миграции.
+-- Остальные получают «теневой» users-ряд: owner_user_id → аккаунт,
+-- tg_id = -id (отрицательный, чтобы не конфликтовать с UNIQUE tg_id;
+-- бот всё равно пишет в личку владельца, см. phoneNotify.resolveUser).
+-- gov_applications.persona_user_id — чей «телефон» у этой анкеты.
+-- Создаётся в src/personas.js (при одобрении анкеты и бэкфиллом при старте).
+-- ═══════════════════════════════════════════════════════════════
+ALTER TABLE users ADD COLUMN IF NOT EXISTS owner_user_id BIGINT REFERENCES users(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS idx_users_owner ON users(owner_user_id) WHERE owner_user_id IS NOT NULL;
+ALTER TABLE gov_applications ADD COLUMN IF NOT EXISTS persona_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_gov_apps_persona ON gov_applications(persona_user_id) WHERE persona_user_id IS NOT NULL;
+
+-- ═══ Этап 2: лимиты по персонажам ═══
+-- До 2 бизнесов на персонажа, владелец фракции может состоять в чужих:
+-- уникальные индексы «один на игрока» заменены проверками в src/limits.js.
+DROP INDEX IF EXISTS idx_business_members_one_per_user;
+DROP INDEX IF EXISTS idx_businesses_owner_live;
+DROP INDEX IF EXISTS idx_faction_members_one_per_user;
+-- Стартовый капитал каждого персонажа — $4500.
+ALTER TABLE wallets ALTER COLUMN usd_balance SET DEFAULT 4500.00;
+
+-- ═══ Промокоды (src/routes/promo.js) ═══
+-- Код — фраза в верхнем регистре («PROMO2027»). Одна активация на аккаунт.
+CREATE TABLE IF NOT EXISTS promo_codes (
+  id                   BIGSERIAL PRIMARY KEY,
+  code                 TEXT NOT NULL UNIQUE,
+  reward_usd           NUMERIC(18,2) NOT NULL DEFAULT 0,
+  reward_stars         BIGINT NOT NULL DEFAULT 0,
+  max_uses             INTEGER,                         -- NULL = без лимита
+  used_count           INTEGER NOT NULL DEFAULT 0,
+  starts_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at           TIMESTAMPTZ,                     -- NULL = бессрочно
+  min_account_age_days INTEGER NOT NULL DEFAULT 0,
+  active               BOOLEAN NOT NULL DEFAULT TRUE,
+  created_by           BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS promo_redemptions (
+  id              BIGSERIAL PRIMARY KEY,
+  code_id         BIGINT NOT NULL REFERENCES promo_codes(id) ON DELETE CASCADE,
+  account_id      BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  persona_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  reward_usd      NUMERIC(18,2) NOT NULL DEFAULT 0,
+  reward_stars    BIGINT NOT NULL DEFAULT 0,
+  revoked_at      TIMESTAMPTZ,
+  revoked_by      BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (code_id, account_id)
+);
+
+-- ═══ Водительские права (src/driverTest.js) ═══
+-- license_type 'driver' + категория (M, A, B, BE, C, CE, D); выдаются после теста, бессрочно.
+ALTER TABLE gov_licenses ADD COLUMN IF NOT EXISTS category TEXT;
+ALTER TABLE gov_licenses ADD COLUMN IF NOT EXISTS license_number TEXT;
+ALTER TABLE gov_licenses DROP CONSTRAINT IF EXISTS chk_gov_licenses_type;
+ALTER TABLE gov_licenses ADD CONSTRAINT chk_gov_licenses_type CHECK (license_type IN ('weapon', 'armor', 'driver'));
+DROP INDEX IF EXISTS idx_gov_licenses_active_unique;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_gov_licenses_active_unique2
+  ON gov_licenses(character_id, license_type, COALESCE(category, ''))
+  WHERE status IN ('pending', 'approved');
+CREATE TABLE IF NOT EXISTS driver_tests (
+  id            BIGSERIAL PRIMARY KEY,
+  user_id       BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  character_id  BIGINT NOT NULL REFERENCES gov_applications(id) ON DELETE CASCADE,
+  category      TEXT NOT NULL,
+  question_ids  JSONB NOT NULL,
+  started_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at   TIMESTAMPTZ,
+  score         INTEGER,
+  passed        BOOLEAN
+);
+CREATE INDEX IF NOT EXISTS idx_driver_tests_char ON driver_tests(character_id, category, started_at DESC);
+
+-- ═══ Telegram-клон: группы, ответы, пересылка, голосовые, правка/удаление, архив ═══
+ALTER TABLE tg_chats ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'dm';   -- 'dm' | 'group'
+ALTER TABLE tg_chats ADD COLUMN IF NOT EXISTS title TEXT;
+ALTER TABLE tg_chats ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+ALTER TABLE tg_chats ADD COLUMN IF NOT EXISTS owner_id BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE tg_chats ALTER COLUMN user_a DROP NOT NULL;
+ALTER TABLE tg_chats ALTER COLUMN user_b DROP NOT NULL;
+-- Участники любого чата (у личных — двое). last_read_id — до какого сообщения прочитано,
+-- archived — чат в архиве у этого участника, hidden — чат удалён из списка (вернётся с новым сообщением),
+-- cleared_before_id — история до этого id очищена у участника.
+CREATE TABLE IF NOT EXISTS tg_chat_members (
+  chat_id           BIGINT NOT NULL REFERENCES tg_chats(id) ON DELETE CASCADE,
+  user_id           BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role              TEXT NOT NULL DEFAULT 'member',  -- 'owner' | 'member'
+  joined_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_read_id      BIGINT NOT NULL DEFAULT 0,
+  archived          BOOLEAN NOT NULL DEFAULT FALSE,
+  hidden            BOOLEAN NOT NULL DEFAULT FALSE,
+  cleared_before_id BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (chat_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_tg_chat_members_user ON tg_chat_members(user_id);
+INSERT INTO tg_chat_members (chat_id, user_id) SELECT id, user_a FROM tg_chats WHERE user_a IS NOT NULL ON CONFLICT DO NOTHING;
+INSERT INTO tg_chat_members (chat_id, user_id) SELECT id, user_b FROM tg_chats WHERE user_b IS NOT NULL ON CONFLICT DO NOTHING;
+ALTER TABLE tg_messages ADD COLUMN IF NOT EXISTS reply_to_id BIGINT;
+ALTER TABLE tg_messages ADD COLUMN IF NOT EXISTS fwd_name TEXT;        -- «Переслано от …»
+ALTER TABLE tg_messages ADD COLUMN IF NOT EXISTS fwd_handle TEXT;
+ALTER TABLE tg_messages ADD COLUMN IF NOT EXISTS voice_url TEXT;
+ALTER TABLE tg_messages ADD COLUMN IF NOT EXISTS voice_duration INTEGER;
+ALTER TABLE tg_messages ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
+ALTER TABLE tg_messages ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;  -- удалено у всех (текст остаётся в журнале для админов)
+CREATE TABLE IF NOT EXISTS tg_message_hidden (       -- «удалить у себя»
+  message_id BIGINT NOT NULL REFERENCES tg_messages(id) ON DELETE CASCADE,
+  user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (message_id, user_id)
+);
+-- Журнал для администрации: отправка, правка, удаление, пересылка (безопасность).
+CREATE TABLE IF NOT EXISTS tg_message_log (
+  id          BIGSERIAL PRIMARY KEY,
+  chat_id     BIGINT,
+  message_id  BIGINT,
+  actor_id    BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  action      TEXT NOT NULL,          -- send | edit | delete_me | delete_all | forward | group_create | group_add | group_leave | chat_delete
+  text_before TEXT,
+  text_after  TEXT,
+  meta        JSONB,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tg_message_log_created ON tg_message_log(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tg_message_log_chat ON tg_message_log(chat_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tg_message_log_actor ON tg_message_log(actor_id, created_at DESC);
+
+-- ═══ Instagram Direct (личные сообщения) ═══
+CREATE TABLE IF NOT EXISTS insta_dm_threads (
+  id         BIGSERIAL PRIMARY KEY,
+  user_a     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_b     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_a, user_b)
+);
+CREATE TABLE IF NOT EXISTS insta_dm_messages (
+  id         BIGSERIAL PRIMARY KEY,
+  thread_id  BIGINT NOT NULL REFERENCES insta_dm_threads(id) ON DELETE CASCADE,
+  sender_id  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text       TEXT,
+  post_id    BIGINT REFERENCES insta_posts(id) ON DELETE SET NULL,  -- поделились публикацией
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  read_at    TIMESTAMPTZ,
+  deleted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_insta_dm_messages_thread ON insta_dm_messages(thread_id, id);
+
+-- ═══ Почта CotCloud (src/routes/mail.js) ═══
+-- Адрес персонажа: cotphone_accounts.email_local@cotcloud (уникален). Письма видят админы,
+-- даже удалённые пользователем (deleted_by_*).
+CREATE TABLE IF NOT EXISTS mail_messages (
+  id                      BIGSERIAL PRIMARY KEY,
+  from_user_id            BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  from_addr               TEXT NOT NULL,
+  to_user_id              BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  to_addr                 TEXT NOT NULL,
+  subject                 TEXT NOT NULL DEFAULT '',
+  body                    TEXT NOT NULL DEFAULT '',
+  reply_to_id             BIGINT REFERENCES mail_messages(id) ON DELETE SET NULL,
+  created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+  read_at                 TIMESTAMPTZ,
+  deleted_by_sender_at    TIMESTAMPTZ,
+  deleted_by_recipient_at TIMESTAMPTZ,
+  deleted_by_admin_at     TIMESTAMPTZ,
+  deleted_by_admin_id     BIGINT REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mail_to ON mail_messages(to_user_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_mail_from ON mail_messages(from_user_id, id DESC);
+
+-- ═══ Инвентарь (src/routes/inventory.js) ═══
+-- Каталог предметов ведёт администрация; у персонажа, бизнеса и фракции — свои ячейки.
+CREATE TABLE IF NOT EXISTS item_types (
+  id          BIGSERIAL PRIMARY KEY,
+  name        TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  category    TEXT NOT NULL DEFAULT 'misc',   -- misc | food | tool | weapon | document | resource ...
+  icon        TEXT NOT NULL DEFAULT 'box',    -- ключ иконки в приложении
+  color       TEXT NOT NULL DEFAULT '#5e5ce6',
+  image_url   TEXT,
+  stackable   BOOLEAN NOT NULL DEFAULT TRUE,
+  max_stack   INTEGER NOT NULL DEFAULT 99,
+  tradable    BOOLEAN NOT NULL DEFAULT TRUE,
+  active      BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS inventory_items (
+  id           BIGSERIAL PRIMARY KEY,
+  owner_kind   TEXT NOT NULL,                -- character | business | faction
+  owner_id     BIGINT NOT NULL,              -- persona users.id | businesses.id | factions.id
+  slot         INTEGER NOT NULL,
+  item_type_id BIGINT NOT NULL REFERENCES item_types(id) ON DELETE CASCADE,
+  quantity     INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+  meta         JSONB,
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (owner_kind, owner_id, slot)
+);
+CREATE INDEX IF NOT EXISTS idx_inventory_owner ON inventory_items(owner_kind, owner_id);
+CREATE TABLE IF NOT EXISTS inventory_log (
+  id           BIGSERIAL PRIMARY KEY,
+  actor_id     BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  action       TEXT NOT NULL,                -- give | transfer | drop | admin_give | admin_take
+  item_type_id BIGINT,
+  quantity     INTEGER,
+  from_kind    TEXT, from_id BIGINT,
+  to_kind      TEXT, to_id BIGINT,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ═══ Даркнет: форум и криминальные бизнесы (src/routes/darknetPlus.js) ═══
+CREATE TABLE IF NOT EXISTS darknet_threads (
+  id           BIGSERIAL PRIMARY KEY,
+  author_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  category     TEXT NOT NULL DEFAULT 'other',
+  title        TEXT NOT NULL,
+  body         TEXT NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_post_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  locked       BOOLEAN NOT NULL DEFAULT FALSE,
+  deleted_at   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_darknet_threads_last ON darknet_threads(last_post_at DESC);
+CREATE TABLE IF NOT EXISTS darknet_posts (
+  id         BIGSERIAL PRIMARY KEY,
+  thread_id  BIGINT NOT NULL REFERENCES darknet_threads(id) ON DELETE CASCADE,
+  author_id  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body       TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_darknet_posts_thread ON darknet_posts(thread_id, id);
+CREATE TABLE IF NOT EXISTS darknet_forum_bans (
+  user_id    BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  banned_by  BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS crime_businesses (
+  id            BIGSERIAL PRIMARY KEY,
+  name          TEXT NOT NULL,
+  kind          TEXT NOT NULL DEFAULT '',
+  description   TEXT NOT NULL DEFAULT '',
+  owner_id      BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status        TEXT NOT NULL DEFAULT 'pending',   -- pending | approved | rejected
+  balance       NUMERIC(18,2) NOT NULL DEFAULT 0,
+  reject_reason TEXT,
+  reviewed_by   BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at   TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_crime_businesses_name_live ON crime_businesses(lower(name)) WHERE status IN ('pending', 'approved');
+CREATE TABLE IF NOT EXISTS crime_business_members (
+  business_id BIGINT NOT NULL REFERENCES crime_businesses(id) ON DELETE CASCADE,
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role        TEXT NOT NULL DEFAULT 'member',
+  joined_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (business_id, user_id)
+);
+
+-- ═══ Бот: пошаговые диалоги (текстовая регистрация, причина отказа) — src/botRouter.js ═══
+CREATE TABLE IF NOT EXISTS bot_sessions (
+  tg_id      BIGINT PRIMARY KEY,
+  state      TEXT NOT NULL,
+  data       JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

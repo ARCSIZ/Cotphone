@@ -687,6 +687,19 @@ body{
 .cc-slider.muted{ box-shadow:inset 0 0 0 1px rgba(255,80,100,.6), 0 0 24px rgba(255,59,48,.35); }
 .cc-slider.muted .fill{ background:rgba(255,90,110,.75); }
 .cc-hint{ text-align:center; font-size:12px; opacity:.5; margin-top:18px; }
+.cc-conn{ cursor:pointer; }
+.cc-conn .cc-btn{ pointer-events:none; }
+.cc-conn.expanded{ visibility:hidden; }
+.cc-conn-panel{ position:absolute; left:16px; right:16px; top:118px; z-index:5; border-radius:34px; padding:22px 14px 16px;
+  display:grid; grid-template-columns:repeat(3,1fr); gap:18px 6px; transform-origin:22% 18%;
+  animation:ccConnIn .38s cubic-bezier(.25,1.25,.45,1); }
+@keyframes ccConnIn{ from{ opacity:0; transform:scale(.55); } to{ opacity:1; transform:scale(1); } }
+.cc-conn-item{ display:flex; flex-direction:column; align-items:center; gap:7px; text-align:center; }
+.cc-conn-item .cc-btn{ width:64px; height:64px; border-radius:50%; background:rgba(255,255,255,.16); }
+.cc-conn-item .cc-btn svg{ width:30px; height:30px; }
+.cc-conn-label{ font-size:12.5px; font-weight:600; line-height:1.2; }
+.cc-conn-label small{ display:block; font-size:11px; font-weight:500; opacity:.6; }
+.cc-tile.round.cc-btn{ border-radius:50%; }
 
 /* ── Фонарик / яркость ── */
 .flash-glow{ position:absolute; inset:0; z-index:860; pointer-events:none; border-radius:54px; opacity:0; transition:opacity .35s ease;
@@ -843,6 +856,18 @@ body{
           </div>
           <div class="app-label">Business</div>
         </div>
+        <div class="app-slot" id="mailSlot" style="transform:translate(190px, 208px);">
+          <div class="app-icon" style="background:linear-gradient(180deg,#2fb4ff 0%,#0a6cff 100%);" onclick="openApp('mail')">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none"><rect x="2.8" y="5.5" width="18.4" height="13" rx="2.4" fill="#fff"/><path d="M3.6 7l8.4 6.3L20.4 7" stroke="#1a7bff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="app-label">Почта</div>
+        </div>
+        <div class="app-slot" id="inventorySlot" style="transform:translate(274px, 208px);">
+          <div class="app-icon" style="background:linear-gradient(155deg,#ffb340 0%,#ff7a00 100%);" onclick="openApp('inventory')">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M12 2.8l8.3 4.6v9.2L12 21.2l-8.3-4.6V7.4L12 2.8z" fill="#fff" fill-opacity=".95"/><path d="M3.9 7.5L12 12l8.1-4.5M12 12v9" stroke="#ff8a00" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="app-label">Инвентарь</div>
+        </div>
         <div class="app-slot" id="settingsSlot" style="transform:translate(106px, 208px);">
           <div class="app-icon settings-icon" onclick="openApp('settings')">
             <svg width="60" height="60" viewBox="0 0 60 60" fill="none" class="settings-svg">
@@ -878,7 +903,7 @@ body{
 
     
     <div class="app-container" id="telegramContainer">
-      <iframe data-src="telegram-app.html" id="telegramFrame"></iframe>
+      <iframe data-src="telegram-app.html" id="telegramFrame" allow="microphone; clipboard-write; autoplay"></iframe>
       <div class="app-close-hint" id="telegramCloseHint"></div>
     </div>
 
@@ -976,6 +1001,15 @@ body{
     </div>
 
     
+    <div class="app-container" id="mailContainer">
+      <iframe data-src="mail-app.html" id="mailFrame"></iframe>
+      <div class="app-close-hint" data-generic-close="mail"></div>
+    </div>
+    <div class="app-container" id="inventoryContainer">
+      <iframe data-src="inventory-app.html" id="inventoryFrame"></iframe>
+      <div class="app-close-hint" data-generic-close="inventory"></div>
+    </div>
+
     <div class="app-container" id="settingsContainer">
       <iframe data-src="settings-app.html" id="settingsFrame"></iframe>
       <div class="app-close-hint" id="settingsCloseHint"></div>
@@ -1061,5 +1095,7 @@ body{
 <script src="phone-grid.js"></script>
 <script src="phone-notifications.js"></script>
 <script src="phone-control.js"></script>
+<script src="phone-characters.js"></script>
+<script src="phone-statusbar.js"></script>
 </body>
 </html>

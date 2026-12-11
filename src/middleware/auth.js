@@ -45,10 +45,44 @@ async function requireAuth(req, res, next) {
     return res.status(401).json({ error: 'invalid_token' });
   }
   req.user = decoded; // { uid, tg_id, is_admin }
+  req.user.accountId = decoded.uid;
   try {
-    const { rows } = await query('SELECT is_banned, ban_reason FROM users WHERE id = $1', [decoded.uid]);
+    const { rows } = await query('SELECT is_banned, ban_reason, role, is_admin, tg_id FROM users WHERE id = $1', [decoded.uid]);
     if (rows.length && rows[0].is_banned) {
       return res.status(403).json({ error: 'banned', reason: rows[0].ban_reason || null });
+    }
+    // Обязательная подписка на канал/группу проекта (src/subscription.js).
+    // Сотрудники не проверяются; /api/phone/subscription — сама перепроверка.
+    if (rows.length && !req.subscriptionChecked && !(rows[0].is_admin || (rows[0].role && rows[0].role !== 'user'))
+        && !String(req.originalUrl || '').startsWith('/api/phone/subscription')) {
+      const sub = await require('../subscription').check(rows[0].tg_id);
+      if (!sub.ok) return res.status(403).json({ error: 'subscription_required', missing: sub.missing });
+    }
+    req.subscriptionChecked = true;
+    // Приложения «телефона» (кошелёк, Telegram, Instagram, бизнесы…) работают от
+    // имени АКТИВНОГО персонажа: req.user.uid подменяется на его persona-ряд.
+    // Аккаунтные маршруты (USA.gov, админка, auth) остаются на аккаунте.
+    // personaScope ставится в server.js перед монтированием таких роутеров.
+    if (req.personaResolved) {
+      // requireAuth вызван повторно (router.use + на маршруте) — повторяем подмену.
+      if (req.personaUid) { req.user.uid = req.personaUid; req.user.characterId = req.personaCharId; }
+      req.user.personaLocked = req.personaLocked;
+    } else if (req.personaScope) {
+      const { resolveActive } = require('../personas');
+      const active = await resolveActive(decoded.uid);
+      req.user.personaLocked = active.locked;
+      req.personaLocked = active.locked;
+      if (!active.personaUserId) {
+        if (req.personaScope === 'strict') {
+          return res.status(403).json({ error: 'character_locked', reason: active.locked });
+        }
+      } else {
+        req.user.uid = active.personaUserId;
+        req.user.characterId = active.character.id;
+        req.personaUid = active.personaUserId;
+        req.personaCharId = active.character.id;
+      }
+      req.personaResolved = true;
     }
   } catch (e) {
     console.error('[auth] ban check failed:', e);
@@ -89,8 +123,9 @@ async function requireApprovedCharacter(req, res, next) {
   if (!req.user) return res.status(401).json({ error: 'no_token' });
   try {
     const { rows } = await query(
-      `SELECT id FROM gov_applications WHERE user_id = $1 AND status = 'approved' AND deleted_at IS NULL LIMIT 1`,
-      [req.user.uid]
+      `SELECT id FROM gov_applications
+       WHERE (persona_user_id = $1::bigint OR user_id = $2::bigint) AND status = 'approved' AND deleted_at IS NULL LIMIT 1`,
+      [req.user.uid, req.user.accountId || req.user.uid]
     );
     if (rows.length === 0) {
       return res.status(403).json({ error: 'no_approved_character' });
@@ -102,4 +137,9 @@ async function requireApprovedCharacter(req, res, next) {
   }
 }
 
-module.exports = { issueToken, requireAuth, requireAdmin, requireApprovedCharacter, SECRET };
+/** Ставится в server.js перед роутерами «телефона»: см. requireAuth. */
+function personaScope(mode = 'strict') {
+  return (req, res, next) => { req.personaScope = mode; next(); };
+}
+
+module.exports = { personaScope, issueToken, requireAuth, requireAdmin, requireApprovedCharacter, SECRET };

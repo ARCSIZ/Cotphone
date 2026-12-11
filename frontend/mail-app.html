@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Почта</title>
+<style>
+*{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+:root{ --bg:#000; --card:#1c1c1e; --text:#fff; --sub:#8e8e93; --sep:rgba(84,84,88,.6); --blue:#0a84ff; --red:#ff453a; }
+html,body{ height:100%; overflow:hidden; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif; }
+.screen{ position:absolute; inset:0; display:flex; flex-direction:column; padding-top:46px; background:var(--bg); transition:transform .32s cubic-bezier(.3,1,.4,1); }
+.screen.off{ transform:translateX(100%); }
+.screen.under{ transform:translateX(-25%); }
+.nav{ height:44px; display:flex; align-items:center; justify-content:space-between; padding:0 12px; flex-shrink:0; }
+.nav button{ border:0; background:none; color:var(--blue); font:400 17px inherit; font-family:inherit; cursor:pointer; display:flex; align-items:center; gap:4px; padding:6px 2px; }
+.nav button:disabled{ opacity:.35; }
+.large{ font-size:34px; font-weight:700; letter-spacing:.3px; padding:0 16px 6px; }
+.addr{ padding:0 16px 10px; color:var(--sub); font-size:14px; }
+.seg{ display:flex; margin:0 16px 10px; background:rgba(118,118,128,.24); border-radius:9px; padding:2px; }
+.seg button{ flex:1; border:0; background:none; color:var(--text); font:600 13px inherit; font-family:inherit; padding:6px 0; border-radius:7px; cursor:pointer; }
+.seg button.on{ background:#636366; }
+.search{ margin:0 16px 8px; background:rgba(118,118,128,.24); border-radius:10px; display:flex; align-items:center; gap:6px; padding:8px 10px; color:var(--sub); }
+.search input{ flex:1; border:0; background:none; outline:none; color:var(--text); font:17px inherit; font-family:inherit; user-select:text; -webkit-user-select:text; }
+.list{ flex:1; overflow-y:auto; padding-bottom:90px; }
+.item{ display:flex; gap:10px; padding:10px 16px 0 8px; cursor:pointer; }
+.item:active{ background:rgba(255,255,255,.06); }
+.item .dot{ width:10px; height:10px; border-radius:50%; margin-top:6px; flex-shrink:0; }
+.item.unread .dot{ background:var(--blue); }
+.item .main{ flex:1; min-width:0; border-bottom:.5px solid var(--sep); padding-bottom:10px; }
+.item .r1{ display:flex; justify-content:space-between; gap:8px; }
+.item .from{ font-weight:600; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.item .time{ color:var(--sub); font-size:14px; flex-shrink:0; }
+.item .subj{ font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+.item .prev{ color:var(--sub); font-size:15px; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin-top:1px; }
+.empty{ text-align:center; color:var(--sub); padding:80px 30px; font-size:16px; line-height:1.4; }
+.empty b{ display:block; color:var(--text); font-size:20px; margin-bottom:6px; }
+.fab{ position:absolute; right:18px; bottom:26px; width:54px; height:54px; border-radius:50%; border:0; background:var(--blue); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 8px 22px rgba(10,132,255,.45); }
+.fab:active{ transform:scale(.93); }
+.read{ flex:1; overflow-y:auto; padding:4px 16px 40px; }
+.read h2{ font-size:22px; font-weight:700; margin:8px 0 12px; word-break:break-word; }
+.meta{ display:flex; gap:10px; align-items:center; padding-bottom:12px; border-bottom:.5px solid var(--sep); margin-bottom:14px; }
+.av{ width:40px; height:40px; border-radius:50%; background:#5e5ce6; display:flex; align-items:center; justify-content:center; font-weight:700; flex-shrink:0; }
+.meta .who{ flex:1; min-width:0; } .meta .who b{ display:block; font-size:16px; } .meta .who small{ color:var(--sub); font-size:13px; }
+.body{ font-size:16px; line-height:1.5; white-space:pre-wrap; word-break:break-word; user-select:text; -webkit-user-select:text; }
+.toolbar{ display:flex; justify-content:space-around; padding:10px 0 26px; border-top:.5px solid var(--sep); }
+.toolbar button{ border:0; background:none; color:var(--blue); cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; font:12px inherit; font-family:inherit; }
+.toolbar button.red{ color:var(--red); }
+.compose{ position:absolute; inset:0; z-index:20; background:rgba(0,0,0,.5); display:none; }
+.compose.show{ display:block; }
+.sheet{ position:absolute; left:0; right:0; top:52px; bottom:0; background:var(--card); border-radius:14px 14px 0 0; display:flex; flex-direction:column; transform:translateY(100%); transition:transform .32s cubic-bezier(.3,1.05,.5,1); }
+.compose.show .sheet{ transform:none; }
+.sheet .nav{ height:52px; }
+.sheet .nav b{ font-size:17px; }
+.send{ width:32px; height:32px; border-radius:50%; background:var(--blue)!important; color:#fff!important; justify-content:center; padding:0!important; }
+.f{ display:flex; align-items:center; gap:8px; padding:12px 16px; border-bottom:.5px solid var(--sep); position:relative; }
+.f label{ color:var(--sub); font-size:16px; }
+.f input{ flex:1; border:0; background:none; outline:none; color:var(--text); font:16px inherit; font-family:inherit; user-select:text; -webkit-user-select:text; min-width:0; }
+.sheet textarea{ flex:1; border:0; background:none; outline:none; resize:none; color:var(--text); font:16px/1.45 inherit; font-family:inherit; padding:12px 16px; user-select:text; -webkit-user-select:text; }
+.sug{ position:absolute; left:12px; right:12px; top:100%; z-index:3; background:#2c2c2e; border-radius:12px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+.sug div{ padding:10px 14px; cursor:pointer; font-size:15px; } .sug div small{ color:var(--sub); margin-left:6px; }
+.sug div:hover{ background:rgba(255,255,255,.08); }
+.err{ color:var(--red); font-size:13px; padding:6px 16px 0; min-height:20px; }
+.toast{ position:absolute; left:50%; bottom:100px; transform:translateX(-50%); background:rgba(60,60,67,.95); padding:10px 16px; border-radius:12px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:50; white-space:nowrap; }
+.toast.show{ opacity:1; }
+.noaddr{ margin:10px 16px; padding:14px; border-radius:12px; background:var(--card); font-size:14px; line-height:1.4; color:var(--sub); }
+.noaddr b{ color:var(--text); display:block; margin-bottom:4px; font-size:15px; }
+</style>
+</head>
+<body data-page="mail">
+
+<div class="screen" id="scrList">
+  <div class="nav"><span></span><button id="btnRefresh">Обновить</button></div>
+  <div class="large" id="title">Входящие</div>
+  <div class="addr" id="myAddr"></div>
+  <div id="noAddr"></div>
+  <div class="seg"><button class="on" data-folder="inbox">Входящие</button><button data-folder="sent">Отправленные</button></div>
+  <div class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="q" placeholder="Поиск"></div>
+  <div class="list" id="list"><div class="empty">Загрузка…</div></div>
+  <button class="fab" id="btnCompose" aria-label="Новое письмо"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M14 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18.4 3.6a1.9 1.9 0 0 1 2.7 2.7L12.6 14.8l-3.6.9.9-3.6 8.5-8.5Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg></button>
+</div>
+
+<div class="screen off" id="scrRead">
+  <div class="nav"><button id="btnBack"><svg width="12" height="20" viewBox="0 0 12 20" fill="none"><path d="M10 2L2 10l8 8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Назад</button><span></span></div>
+  <div class="read" id="read"></div>
+  <div class="toolbar">
+    <button class="red" id="btnDelete"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M4.5 7h15M9.5 7V5h5v2M6.5 7l1 13h9l1-13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Удалить</button>
+    <button id="btnReply"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M10 7L4 12.5 10 18v-3.6c5 0 8.2 1.4 10 5.1-.7-5.2-3.6-9.6-10-10.4V7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Ответить</button>
+  </div>
+</div>
+
+<div class="compose" id="compose">
+  <div class="sheet">
+    <div class="nav"><button id="btnCancel">Отменить</button><b>Новое письмо</b><button class="send" id="btnSend" aria-label="Отправить"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><path d="M9 15V3M3.5 8.5L9 3l5.5 5.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+    <div class="f"><label>Кому:</label><input id="cTo" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="имя@cotcloud"><div class="sug" id="sug" hidden></div></div>
+    <div class="f"><label>Тема:</label><input id="cSubj" maxlength="150"></div>
+    <div class="err" id="cErr"></div>
+    <textarea id="cBody" maxlength="5000" placeholder="Текст письма"></textarea>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+  const P = window.parent;
+  const API = (P.PhoneSettings && P.PhoneSettings.API_BASE) || 'https://cotphone.fly.dev';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  const token = () => { try { return P.PhoneAuth && P.PhoneAuth.token; } catch (e) { return null; } };
+  function api(path, opts){
+    const t = token();
+    if (!t) return Promise.reject(Object.assign(new Error('no_token'), { code:'no_token' }));
+    return fetch(API + path, Object.assign({ headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + t } }, opts || {}))
+      .then((r) => r.json().then((d) => r.ok ? d : Promise.reject(Object.assign(new Error(d.error || 'http'), { code:d.error }))));
+  }
+  let folder = 'inbox', list = [], current = null, address = null;
+  function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2200); }
+  function fmt(iso){ const d = new Date(iso), n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' }) : d.toLocaleDateString('ru-RU', { day:'numeric', month:'short' }); }
+  async function load(){
+    try {
+      const d = await api('/api/mail?folder=' + folder + ($('q').value ? '&q=' + encodeURIComponent($('q').value) : ''));
+      list = d.messages || []; address = d.address;
+      $('myAddr').textContent = address ? address : '';
+      $('noAddr').innerHTML = address ? '' : '<div class="noaddr"><b>Задайте адрес почты</b>Откройте «Настройки → Cotphone ID» и придумайте адрес — он будет вида имя@cotcloud.</div>';
+      render();
+      try { P.postMessage({ type:'app-badge', app:'mail', count:d.unread || 0 }, location.origin); } catch (e) {}
+    } catch (e) {
+      $('list').innerHTML = '<div class="empty">' + (e.code === 'character_locked' ? 'Телефон заблокирован.' : 'Не удалось загрузить почту.') + '</div>';
+    }
+  }
+  function render(){
+    $('title').textContent = folder === 'sent' ? 'Отправленные' : 'Входящие';
+    if (!list.length) { $('list').innerHTML = '<div class="empty"><b>Нет писем</b>' + (folder === 'sent' ? 'Отправленные письма появятся здесь.' : 'Здесь будут письма, которые вам пришлют.') + '</div>'; return; }
+    $('list').innerHTML = list.map((m) => `<div class="item${folder === 'inbox' && !m.read_at ? ' unread' : ''}" data-id="${m.id}"><span class="dot"></span><div class="main">
+      <div class="r1"><span class="from">${esc(folder === 'sent' ? 'Кому: ' + m.to_addr : m.from_addr)}</span><span class="time">${fmt(m.created_at)}</span></div>
+      <div class="subj">${esc(m.subject || 'Без темы')}</div><div class="prev">${esc(m.preview || '')}</div></div></div>`).join('');
+  }
+  $('list').addEventListener('click', async (e) => {
+    const it = e.target.closest('[data-id]');
+    if (!it) return;
+    try {
+      const d = await api('/api/mail/' + it.dataset.id);
+      current = d.message;
+      const who = current.incoming ? current.from : current.to;
+      $('read').innerHTML = `<h2>${esc(current.subject || 'Без темы')}</h2><div class="meta"><div class="av">${esc(who.slice(0,1).toUpperCase())}</div><div class="who"><b>${esc(current.from)}</b><small>Кому: ${esc(current.to)} · ${new Date(current.created_at).toLocaleString('ru-RU', { day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' })}</small></div></div><div class="body">${esc(current.body)}</div>`;
+      $('btnReply').style.display = current.incoming ? '' : 'none';
+      $('scrRead').classList.remove('off'); $('scrList').classList.add('under');
+      it.classList.remove('unread');
+    } catch (er) { toast('Не удалось открыть письмо'); }
+  });
+  const back = () => { $('scrRead').classList.add('off'); $('scrList').classList.remove('under'); load(); };
+  $('btnBack').addEventListener('click', back);
+  $('btnDelete').addEventListener('click', async () => {
+    if (!current) return;
+    try { await api('/api/mail/' + current.id, { method:'DELETE' }); toast('Письмо удалено'); back(); } catch (e) { toast('Не удалось удалить'); }
+  });
+  document.querySelectorAll('[data-folder]').forEach((b) => b.addEventListener('click', () => {
+    folder = b.dataset.folder;
+    document.querySelectorAll('[data-folder]').forEach((x) => x.classList.toggle('on', x === b));
+    load();
+  }));
+  let qt = null; $('q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(load, 300); });
+  $('btnRefresh').addEventListener('click', load);
+  // ── Новое письмо ─────────────────────────────
+  function openCompose(to, subj, body){
+    if (!address) { toast('Сначала задайте адрес в Настройках'); return; }
+    $('cTo').value = to || ''; $('cSubj').value = subj || ''; $('cBody').value = body || ''; $('cErr').textContent = '';
+    $('compose').classList.add('show');
+    setTimeout(() => (to ? $('cBody') : $('cTo')).focus(), 300);
+  }
+  $('btnCompose').addEventListener('click', () => openCompose());
+  $('btnReply').addEventListener('click', () => {
+    if (!current) return;
+    const s = current.subject || '';
+    openCompose(current.from, /^Re:/i.test(s) ? s : 'Re: ' + s, '\n\n— ' + current.from + ' написал(а):\n' + current.body.split('\n').map((l) => '> ' + l).join('\n'));
+  });
+  $('btnCancel').addEventListener('click', () => $('compose').classList.remove('show'));
+  $('btnSend').addEventListener('click', async () => {
+    const b = $('btnSend');
+    if (b.disabled) return;
+    b.disabled = true;
+    try {
+      await api('/api/mail', { method:'POST', body: JSON.stringify({ to: $('cTo').value, subject: $('cSubj').value, body: $('cBody').value, replyToId: current && $('cSubj').value.startsWith('Re:') ? current.id : undefined }) });
+      $('compose').classList.remove('show'); toast('Письмо отправлено');
+      if (folder === 'sent') load();
+    } catch (e) {
+      $('cErr').textContent = ({ invalid_address:'Неверный адрес: латиница, цифры, точка и «_», домен @cotcloud', address_not_found:'Такого адреса нет', empty:'Напишите тему или текст', no_address:'Сначала задайте свой адрес в Настройках', too_many:'Слишком много писем — подождите несколько минут' })[e.code] || 'Не удалось отправить';
+    } finally { b.disabled = false; }
+  });
+  let st = null;
+  $('cTo').addEventListener('input', () => {
+    clearTimeout(st);
+    const q = $('cTo').value.trim();
+    if (q.length < 2) { $('sug').hidden = true; return; }
+    st = setTimeout(async () => {
+      try {
+        const d = await api('/api/mail/lookup?q=' + encodeURIComponent(q));
+        const a = d.addresses || [];
+        $('sug').hidden = !a.length;
+        $('sug').innerHTML = a.map((x) => `<div data-a="${esc(x.address)}">${esc(x.address)}${x.name ? `<small>${esc(x.name)}</small>` : ''}</div>`).join('');
+      } catch (e) { $('sug').hidden = true; }
+    }, 200);
+  });
+  $('sug').addEventListener('click', (e) => { const d = e.target.closest('[data-a]'); if (d) { $('cTo').value = d.dataset.a; $('sug').hidden = true; $('cSubj').focus(); } });
+  window.addEventListener('message', (e) => { if (e.data && e.data.type === 'app-opened') load(); });
+  try { P.addEventListener('phone-auth', load); } catch (e) {}
+  load();
+})();
+</script>
+</body>
+</html>
