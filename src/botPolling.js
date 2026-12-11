@@ -193,6 +193,10 @@ async function startBotPolling() {
 
   console.log('[botPolling] started, listening for /start ...');
   pollLoop();
+  // меню команд по «/»: игрокам — свои, администрации — с /queue, /approve, /reject; обновляем раз в час
+  const sync = () => getRouter().syncCommands().catch((e) => console.error('[bot] setMyCommands failed:', e.message));
+  setTimeout(sync, 3000);
+  setInterval(sync, 60 * 60 * 1000).unref();
 }
 
 function stopBotPolling() {

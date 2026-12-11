@@ -187,4 +187,4 @@ async function getFile(req, res) {
 }
 router.get('/:idWithExt', getFile);
 
-module.exports = { router, getFile };
+module.exports = { router, getFile, compressImage, guessExt };
