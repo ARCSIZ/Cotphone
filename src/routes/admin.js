@@ -857,7 +857,7 @@ router.get('/licenses', async (req, res) => {
   try {
     const params = [];
     let sql = `
-      SELECT l.id, l.user_id, l.character_id, l.license_type, l.form_data, l.status,
+      SELECT l.id, l.user_id, l.character_id, l.license_type, l.category, l.license_number, l.form_data, l.status,
              l.reject_reason, l.reviewed_by, l.reviewed_at, l.submitted_at,
              a.case_number AS character_case_number, a.full_name AS character_name,
              a.passport_number AS character_passport_number,
@@ -880,7 +880,7 @@ router.get('/licenses', async (req, res) => {
   }
 });
 
-const LICENSE_TYPE_LABELS = { weapon: 'на оружие', armor: 'на броню' };
+const LICENSE_TYPE_LABELS = { weapon: 'на оружие', armor: 'на броню', driver: 'водительские права' };
 
 /**
  * PATCH /api/admin/licenses/:id
@@ -891,9 +891,32 @@ router.patch('/licenses/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const status = req.body?.status;
   if (!Number.isInteger(id)) return res.status(400).json({ error: 'invalid_id' });
-  if (!['approved', 'rejected'].includes(status)) return res.status(400).json({ error: 'invalid_status' });
+  if (!['approved', 'rejected', 'revoked'].includes(status)) return res.status(400).json({ error: 'invalid_status' });
   const reason = req.body?.reason ? String(req.body.reason).trim().slice(0, 500) : null;
-  if (status === 'rejected' && !reason) return res.status(400).json({ error: 'reason_required' });
+  if ((status === 'rejected' || status === 'revoked') && !reason) return res.status(400).json({ error: 'reason_required' });
+  // Отзыв уже выданной лицензии/прав (например, за нарушения в RP).
+  if (status === 'revoked') {
+    try {
+      const { rows } = await query(
+        `UPDATE gov_licenses SET status = 'revoked', reviewed_by = $2, reviewed_at = now(), reject_reason = $3
+         WHERE id = $1 AND status = 'approved' RETURNING id, user_id, character_id, license_type, category`,
+        [id, req.user.uid, reason]
+      );
+      if (!rows.length) return res.status(404).json({ error: 'not_found_or_not_approved' });
+      await logAction(req.user.uid, rows[0].user_id, 'license_revoke', { licenseId: id, type: rows[0].license_type, category: rows[0].category, reason });
+      const ch = await query('SELECT full_name, persona_user_id FROM gov_applications WHERE id = $1', [rows[0].character_id]);
+      const c = ch.rows[0] || {};
+      require('../phoneNotify').deliver({
+        userId: c.persona_user_id || rows[0].user_id, category: 'admin', app: 'gov',
+        title: 'Лицензия отозвана', body: `${LICENSE_TYPE_LABELS[rows[0].license_type] || ''}${rows[0].category ? ' ' + rows[0].category : ''}: ${reason}`,
+        botText: `<b>Лицензия отозвана</b>\n${c.full_name || ''}: ${LICENSE_TYPE_LABELS[rows[0].license_type] || ''}${rows[0].category ? ' ' + rows[0].category : ''}\nПричина: ${reason.replace(/</g, '&lt;')}`,
+      }).catch(() => {});
+      return res.json({ license: rows[0] });
+    } catch (e) {
+      console.error('[admin/licenses revoke] error:', e);
+      return res.status(500).json({ error: 'server_error' });
+    }
+  }
 
   try {
     const { rows } = await query(

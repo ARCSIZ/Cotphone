@@ -8788,7 +8788,7 @@ App.adminPanelApp = function() {
   let adminLicenseCache = [];
   let loadLicensesSeq = 0;
 
-  const LICENSE_TYPE_LABEL = { weapon: 'Лицензия на оружие', armor: 'Лицензия на броню' };
+  const LICENSE_TYPE_LABEL = { weapon: 'Лицензия на оружие', armor: 'Лицензия на броню', driver: 'Водительские права' };
   const LICENSE_STATUS_LABEL = { pending: 'На рассмотрении', approved: 'Одобрена', rejected: 'Отклонена' };
 
   async function loadAdminLicenses(){
@@ -8808,7 +8808,10 @@ App.adminPanelApp = function() {
     const s = l.form_data || {};
     const extra = l.license_type === 'armor' ? s.armorClass : s.weaponType;
     const statusLabel = LICENSE_STATUS_LABEL[l.status] || l.status;
-    const actions = l.status === 'pending' ? `
+    const actions = l.status === 'approved' ? `
+      <div class="app-card-actions">
+        <button class="mini-btn reject" data-license-action="revoke" data-lid="${l.id}">Отозвать</button>
+      </div>` : l.status === 'pending' ? `
       <div class="app-card-actions">
         <button class="mini-btn approve" data-license-action="approve" data-lid="${l.id}">
           <svg viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -8822,17 +8825,20 @@ App.adminPanelApp = function() {
     return `<div class="business-card-top">
         <div class="business-avatar">${escapeHtml((LICENSE_TYPE_LABEL[l.license_type] || '?').slice(0,1))}</div>
         <div style="flex:1; min-width:0;">
-          <div class="business-name">${escapeHtml(LICENSE_TYPE_LABEL[l.license_type] || l.license_type)}</div>
+          <div class="business-name">${escapeHtml(LICENSE_TYPE_LABEL[l.license_type] || l.license_type)}${l.category ? ' · категория ' + escapeHtml(l.category) : ''}</div>
           <div class="business-meta">Персонаж: ${escapeHtml(l.character_name || '—')}${l.character_passport_number ? ` (паспорт #${l.character_passport_number})` : ''}</div>
           <div class="business-meta">Игрок: ${escapeHtml(l.tg_username ? '@' + l.tg_username : 'ID ' + l.tg_id)} · ${timeAgo(l.submitted_at)}</div>
         </div>
         <div class="app-status-chip ${l.status}">${statusLabel}</div>
       </div>
-      <div class="business-desc" style="margin-top:10px;">
+      ${l.license_type === 'driver' ? `<div class="business-desc" style="margin-top:10px;">
+        <div><b>Номер:</b> ${escapeHtml(l.license_number || '—')}</div>
+        <div><b>Тест:</b> ${escapeHtml(String(s.testScore ?? '—'))} / ${escapeHtml(String(s.testTotal ?? '—'))}</div>
+      </div>` : `<div class="business-desc" style="margin-top:10px;">
         <div><b>Судимость:</b> ${escapeHtml(s.hasCriminalRecord || '—')}</div>
         <div><b>${l.license_type === 'armor' ? 'Класс бронежилета' : 'Вид оружия'}:</b> ${escapeHtml(extra || '—')}</div>
         <div style="margin-top:6px;"><b>Цель:</b> ${escapeHtml(s.purpose || '—')}</div>
-      </div>
+      </div>`}
       ${l.status !== 'pending' && (l.reviewed_by_username || l.reviewed_by_name) ? `<div class="app-card-reviewed" style="margin-top:8px;">${reviewerLine(l)}</div>` : ''}
       ${l.status === 'rejected' && l.reject_reason ? `<div class="app-card-reason">📝 ${escapeHtml(l.reject_reason)}</div>` : ''}
       ${actions}`;
@@ -8915,7 +8921,7 @@ App.adminPanelApp = function() {
         const siblingBtns = card.querySelectorAll('[data-license-action]');
         siblingBtns.forEach(b => b.disabled = true);
         try{
-          await setLicenseStatus(lid, action === 'approve' ? 'approved' : 'rejected');
+          await setLicenseStatus(lid, action === 'approve' ? 'approved' : action === 'revoke' ? 'revoked' : 'rejected');
         } finally {
           siblingBtns.forEach(b => b.disabled = false);
         }
@@ -8925,14 +8931,16 @@ App.adminPanelApp = function() {
 
   async function setLicenseStatus(lid, status){
     let reason;
-    if(status === 'rejected'){
+    if(status === 'rejected' || status === 'revoked'){
       const l = adminLicenseCache.find(x => x.id === lid);
-      reason = await askReason('Отказать в лицензии?', `Заявка персонажа «${l ? l.character_name : ''}» получит отказ с указанной причиной.`);
+      reason = status === 'revoked'
+        ? await askReason('Отозвать лицензию?', `Персонаж «${l ? l.character_name : ''}» лишится лицензии. Укажите причину.`)
+        : await askReason('Отказать в лицензии?', `Заявка персонажа «${l ? l.character_name : ''}» получит отказ с указанной причиной.`);
       if(reason === null) return;
     }
     try{
       await apiRequest('/api/admin/licenses/' + lid, { method:'PATCH', body:{ status, reason } });
-      showToast(status === 'approved' ? 'Лицензия одобрена' : 'Заявка отклонена');
+      showToast(status === 'approved' ? 'Лицензия одобрена' : status === 'revoked' ? 'Лицензия отозвана' : 'Заявка отклонена');
       await renderLicensesView();
     }catch(e){
       console.error('setLicenseStatus failed', e);
@@ -10791,7 +10799,7 @@ App.usaGovCharacterApp = function() {
   let licActiveType = null; // 'weapon' | 'armor' при открытой форме подачи
   let licCache = [];
 
-  const LICENSE_TYPE_LABEL = { weapon: 'Лицензия на оружие', armor: 'Лицензия на броню' };
+  const LICENSE_TYPE_LABEL = { weapon: 'Лицензия на оружие', armor: 'Лицензия на броню', driver: 'Водительские права' };
   const LICENSE_STATUS_LABEL = { pending: 'На рассмотрении', approved: 'Одобрена', rejected: 'Отклонена' };
 
   async function openLicenses(){
@@ -10806,6 +10814,10 @@ App.usaGovCharacterApp = function() {
   });
   document.getElementById('licensesBackBtn').addEventListener('click', () => {
     restoreFormNavButtons();
+    if(driverTest){
+      if(!confirm('Прервать тест? Попытка не засчитается, но начать можно будет заново.')) return;
+      clearInterval(driverTest.timer); driverTest = null; renderLicenses(); return;
+    }
     if(licActiveType){ licActiveType = null; renderLicenses(); return; }
     if(licPrevScreen === 'profile'){
       const c = myCharacters.find(x => x.slot === activeSlot);
@@ -10832,6 +10844,10 @@ App.usaGovCharacterApp = function() {
     await refreshMyCharacters();
     const approvedChars = myCharacters.filter(c => c.status === 'approved' && !c.deleted_at);
 
+    if(licActiveType === 'driver'){
+      renderDriverFlow(approvedChars);
+      return;
+    }
     if(licActiveType){
       renderLicenseForm(approvedChars);
       return;
@@ -10859,6 +10875,9 @@ App.usaGovCharacterApp = function() {
         <button type="button" class="btn-pill outline" data-new-license="armor" style="width:100%; justify-content:center;">
           Лицензия на броню
         </button>
+        <button type="button" class="btn-pill" data-new-license="driver" style="width:100%; justify-content:center;">
+          Водительские права — сдать тест
+        </button>
       </div>
     </div>`;
 
@@ -10868,7 +10887,9 @@ App.usaGovCharacterApp = function() {
     } else {
       licCache.forEach(l => {
         const s = l.form_data || {};
-        const extra = l.license_type === 'armor' ? s.armorClass : s.weaponType;
+        const extra = l.license_type === 'driver'
+          ? ('категория ' + (l.category || '?') + (l.license_number ? ' · ' + l.license_number : ''))
+          : (l.license_type === 'armor' ? s.armorClass : s.weaponType);
         html += `<div class="fx-balance-card" style="margin-bottom:10px;">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
             <div>
@@ -10889,6 +10910,12 @@ App.usaGovCharacterApp = function() {
     body.querySelectorAll('[data-new-license]').forEach(btn => {
       btn.addEventListener('click', () => {
         const type = btn.getAttribute('data-new-license');
+        if(type === 'driver'){
+          licActiveType = 'driver';
+          if(!approvedChars.some(c => c.case_number === licSelectedCharCase)) licSelectedCharCase = approvedChars[0].case_number;
+          renderLicenses();
+          return;
+        }
         const activeSet = licCache.filter(l => l.status === 'pending' || l.status === 'approved');
         const eligible = approvedChars.filter(c => !activeSet.some(l => l.character_id === c.id && l.license_type === type));
         if(eligible.length === 0){
@@ -10916,6 +10943,119 @@ App.usaGovCharacterApp = function() {
         }
       });
     });
+  }
+
+  // ── Водительские права: категории → тест → результат ─────────
+  let driverTest = null; // { testId, category, questions, answers:{}, index, expiresAt, timer }
+  const DRIVER_STATE_LABEL = { owned: 'Есть', available: 'Сдать тест', locked: 'Нужна ', cooldown: 'Пересдача через ' };
+  function driverSetTitle(t){ document.getElementById('licensesBackBtn').parentElement.querySelector('.fx-title').textContent = t; }
+
+  async function renderDriverFlow(approvedChars){
+    if(driverTest){ renderDriverQuestion(); return; }
+    driverSetTitle('Водительские права');
+    const body = document.getElementById('licensesBody');
+    body.innerHTML = '<div class="fx-loading">Загрузка…</div>';
+    let data;
+    try{ data = await apiRequest('/api/gov/driver?character=' + encodeURIComponent(licSelectedCharCase)); }
+    catch(e){ body.innerHTML = '<div class="fx-section"><div class="fx-hint">Не удалось загрузить категории.</div></div>'; return; }
+    let html = '';
+    if(approvedChars.length > 1){
+      html += `<div class="fx-section"><div class="fx-section-title">Персонаж</div><div class="multi-switch">` +
+        approvedChars.map(c => `<button class="multi-chip${c.case_number === licSelectedCharCase ? ' active' : ''}" data-drv-char="${escapeHtml(c.case_number)}">${escapeHtml(c.full_name)}</button>`).join('') +
+        `</div></div>`;
+    }
+    html += `<div class="fx-section"><div class="fx-hint" style="margin-top:0;">Теория: ${data.testSize} вопросов, нужно ${data.passScore}+ правильных, ${Math.round(data.timeLimitSec/60)} минут. Сдали — права выдаются сразу и бессрочно.</div></div>`;
+    html += `<div class="fx-section"><div class="fx-section-title">Категории</div>`;
+    data.categories.forEach(c => {
+      let right = '';
+      if(c.state === 'owned') right = `<span class="app-status-chip approved">Есть</span>`;
+      else if(c.state === 'locked') right = `<span class="app-status-chip pending">Нужна ${escapeHtml(c.requires)}</span>`;
+      else if(c.state === 'cooldown'){
+        const mins = Math.max(1, Math.ceil((new Date(c.retryAt) - Date.now()) / 60000));
+        right = `<span class="app-status-chip rejected">через ${mins} мин</span>`;
+      } else right = `<button type="button" class="fx-btn" data-drv-start="${c.id}">Сдать тест</button>`;
+      html += `<div class="fx-balance-card drv-cat" style="margin-bottom:10px;display:flex;align-items:center;gap:12px;">
+        <div class="drv-badge">${escapeHtml(c.id)}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:800;font-size:14px;">${escapeHtml(c.title)}</div>
+          <div class="fx-tx-meta" style="margin-top:3px;">${c.state === 'owned' ? escapeHtml(c.licenseNumber || '') : (c.lastScore != null ? 'Последний тест: ' + c.lastScore + '/' + data.testSize : (c.requires ? 'Сначала категория ' + escapeHtml(c.requires) : 'Без условий'))}</div>
+        </div>${right}</div>`;
+    });
+    html += '</div>';
+    body.innerHTML = html;
+    body.querySelectorAll('[data-drv-char]').forEach(b => b.addEventListener('click', () => { licSelectedCharCase = b.getAttribute('data-drv-char'); renderDriverFlow(approvedChars); }));
+    body.querySelectorAll('[data-drv-start]').forEach(b => b.addEventListener('click', async () => {
+      if(b.disabled) return;
+      b.disabled = true;
+      try{
+        const t = await apiRequest('/api/gov/driver/test', { method:'POST', body:{ characterCaseNumber: licSelectedCharCase, category: b.getAttribute('data-drv-start') } });
+        driverTest = Object.assign(t, { answers: {}, index: 0 });
+        driverTest.timer = setInterval(updateDriverTimer, 1000);
+        renderDriverQuestion();
+      }catch(e){
+        const m = { retry_cooldown: 'Пересдача пока недоступна', requires_category: 'Сначала получите нужную категорию', already_owned: 'Эта категория уже есть' };
+        showToast(m[e?.data?.error] || 'Не удалось начать тест');
+        b.disabled = false;
+      }
+    }));
+  }
+  function updateDriverTimer(){
+    const el = document.getElementById('drvTimer');
+    if(!driverTest) return;
+    const left = Math.max(0, new Date(driverTest.expiresAt) - Date.now());
+    if(el) el.textContent = Math.floor(left/60000) + ':' + String(Math.floor(left/1000)%60).padStart(2,'0');
+    if(left <= 0) submitDriverTest();
+  }
+  function renderDriverQuestion(){
+    const t = driverTest;
+    driverSetTitle('Тест · категория ' + t.category);
+    const q = t.questions[t.index];
+    const body = document.getElementById('licensesBody');
+    const chosen = t.answers[q.id];
+    const last = t.index === t.questions.length - 1;
+    body.innerHTML = `<div class="fx-section">
+      <div class="drv-top"><span>Вопрос ${t.index + 1} из ${t.questions.length}</span><span id="drvTimer"></span></div>
+      <div class="drv-progress"><i style="width:${(t.index) / t.questions.length * 100}%"></i></div>
+      <div class="drv-q">${escapeHtml(q.q)}</div>
+      ${q.options.map((o, i) => `<button type="button" class="drv-opt${chosen === i ? ' sel' : ''}" data-drv-opt="${i}"><span>${String.fromCharCode(65 + i)}</span>${escapeHtml(o)}</button>`).join('')}
+      <div class="drv-nav">
+        <button type="button" class="fx-btn outline" data-drv-prev ${t.index === 0 ? 'disabled' : ''}>Назад</button>
+        <button type="button" class="fx-btn" data-drv-next ${chosen == null ? 'disabled' : ''}>${last ? 'Завершить' : 'Далее'}</button>
+      </div>
+    </div>`;
+    updateDriverTimer();
+    body.querySelectorAll('[data-drv-opt]').forEach(b => b.addEventListener('click', () => {
+      t.answers[q.id] = parseInt(b.getAttribute('data-drv-opt'), 10);
+      renderDriverQuestion();
+    }));
+    body.querySelector('[data-drv-prev]').addEventListener('click', () => { if(t.index > 0){ t.index--; renderDriverQuestion(); } });
+    body.querySelector('[data-drv-next]').addEventListener('click', () => {
+      if(t.answers[q.id] == null) return;
+      if(last) submitDriverTest(); else { t.index++; renderDriverQuestion(); }
+    });
+  }
+  async function submitDriverTest(){
+    const t = driverTest;
+    if(!t || t.submitting) return;
+    t.submitting = true;
+    clearInterval(t.timer);
+    const body = document.getElementById('licensesBody');
+    body.innerHTML = '<div class="fx-loading">Проверяем ответы…</div>';
+    let r;
+    try{ r = await apiRequest('/api/gov/driver/test/' + t.testId + '/submit', { method:'POST', body:{ answers: t.answers } }); }
+    catch(e){ driverTest = null; showToast('Не удалось отправить тест'); renderLicenses(); return; }
+    driverTest = null;
+    driverSetTitle(r.passed ? 'Тест сдан' : 'Тест не сдан');
+    body.innerHTML = `<div class="fx-section">
+      <div class="drv-result ${r.passed ? 'ok' : 'bad'}">
+        <div class="drv-score">${r.score}<small>/${r.total}</small></div>
+        <div class="drv-res-title">${r.passed ? 'Права категории ' + escapeHtml(t.category) + ' выданы' : (r.expired ? 'Время вышло' : 'Недостаточно правильных ответов')}</div>
+        <div class="fx-hint" style="margin-top:6px;">${r.passed ? 'Номер: ' + escapeHtml(r.license ? r.license.license_number : '') + '. Права бессрочные.' : 'Пересдать можно через ' + Math.round(r.retryAfterSec/60) + ' мин.'}</div>
+      </div>
+      ${(r.mistakes || []).length ? '<div class="fx-section-title" style="margin-top:16px;">Ошибки</div>' + r.mistakes.map(m => `<div class="fx-balance-card" style="margin-bottom:8px;"><div style="font-weight:700;font-size:13.5px;">${escapeHtml(m.q)}</div><div class="fx-tx-meta" style="margin-top:4px;">Ваш ответ: ${escapeHtml(m.your || 'нет ответа')}</div><div class="fx-tx-meta" style="color:#30d158;">Правильно: ${escapeHtml(m.correct)}</div></div>`).join('') : ''}
+      <button type="button" class="fx-btn" data-drv-back style="width:100%;justify-content:center;margin-top:12px;">К категориям</button>
+    </div>`;
+    body.querySelector('[data-drv-back]').addEventListener('click', () => renderLicenses());
   }
 
   function renderLicenseForm(approvedChars){

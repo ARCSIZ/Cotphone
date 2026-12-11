@@ -888,3 +888,26 @@ CREATE TABLE IF NOT EXISTS promo_redemptions (
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (code_id, account_id)
 );
+
+-- ═══ Водительские права (src/driverTest.js) ═══
+-- license_type 'driver' + категория (M, A, B, BE, C, CE, D); выдаются после теста, бессрочно.
+ALTER TABLE gov_licenses ADD COLUMN IF NOT EXISTS category TEXT;
+ALTER TABLE gov_licenses ADD COLUMN IF NOT EXISTS license_number TEXT;
+ALTER TABLE gov_licenses DROP CONSTRAINT IF EXISTS chk_gov_licenses_type;
+ALTER TABLE gov_licenses ADD CONSTRAINT chk_gov_licenses_type CHECK (license_type IN ('weapon', 'armor', 'driver'));
+DROP INDEX IF EXISTS idx_gov_licenses_active_unique;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_gov_licenses_active_unique2
+  ON gov_licenses(character_id, license_type, COALESCE(category, ''))
+  WHERE status IN ('pending', 'approved');
+CREATE TABLE IF NOT EXISTS driver_tests (
+  id            BIGSERIAL PRIMARY KEY,
+  user_id       BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  character_id  BIGINT NOT NULL REFERENCES gov_applications(id) ON DELETE CASCADE,
+  category      TEXT NOT NULL,
+  question_ids  JSONB NOT NULL,
+  started_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at   TIMESTAMPTZ,
+  score         INTEGER,
+  passed        BOOLEAN
+);
+CREATE INDEX IF NOT EXISTS idx_driver_tests_char ON driver_tests(character_id, category, started_at DESC);

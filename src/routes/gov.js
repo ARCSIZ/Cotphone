@@ -326,7 +326,7 @@ router.post('/licenses', requireAuth, async (req, res) => {
     );
     return res.status(201).json({ license: rows[0] });
   } catch (e) {
-    if (e.code === '23505' && e.constraint === 'idx_gov_licenses_active_unique') {
+    if (e.code === '23505' && String(e.constraint || '').startsWith('idx_gov_licenses_active_unique')) {
       return res.status(409).json({ error: 'license_already_active' });
     }
     console.error('[gov/licenses POST] error:', e);
@@ -340,7 +340,7 @@ router.post('/licenses', requireAuth, async (req, res) => {
 router.get('/licenses/mine', requireAuth, async (req, res) => {
   try {
     const { rows } = await query(
-      `SELECT l.id, l.character_id, l.license_type, l.form_data, l.status,
+      `SELECT l.id, l.character_id, l.license_type, l.category, l.license_number, l.form_data, l.status,
               l.reject_reason, l.reviewed_at, l.submitted_at,
               a.case_number AS character_case_number, a.full_name AS character_name, a.slot AS character_slot
        FROM gov_licenses l
@@ -375,6 +375,137 @@ router.delete('/licenses/:id', requireAuth, async (req, res) => {
   } catch (e) {
     console.error('[gov/licenses DELETE] error:', e);
     return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+
+// ────────────────────────────────────────────────────────────────
+// ВОДИТЕЛЬСКИЕ ПРАВА — теоретический тест (src/driverTest.js)
+// ────────────────────────────────────────────────────────────────
+const driver = require('../driverTest');
+
+async function myApprovedCharacter(accountId, caseNumber) {
+  const { rows } = await query(
+    `SELECT id, user_id, status, full_name, persona_user_id FROM gov_applications WHERE case_number = $1 AND deleted_at IS NULL`,
+    [String(caseNumber || '')]
+  );
+  const c = rows[0];
+  if (!c) return { error: 'character_not_found', status: 404 };
+  if (Number(c.user_id) !== Number(accountId)) return { error: 'forbidden', status: 403 };
+  if (c.status !== 'approved') return { error: 'character_not_approved', status: 409 };
+  return { character: c };
+}
+
+/** GET /api/gov/driver?character=<caseNumber> — категории и их статус для персонажа */
+router.get('/driver', requireAuth, async (req, res) => {
+  try {
+    const r = await myApprovedCharacter(req.user.uid, req.query.character);
+    if (r.error) return res.status(r.status).json({ error: r.error });
+    const charId = r.character.id;
+    const [lic, tests] = await Promise.all([
+      query(`SELECT category, status, license_number, reviewed_at FROM gov_licenses WHERE character_id = $1 AND license_type = 'driver' AND status IN ('pending','approved')`, [charId]),
+      query(`SELECT DISTINCT ON (category) category, started_at, finished_at, score, passed FROM driver_tests WHERE character_id = $1 ORDER BY category, started_at DESC`, [charId]),
+    ]);
+    const has = new Map(lic.rows.map((l) => [l.category, l]));
+    const last = new Map(tests.rows.map((t) => [t.category, t]));
+    const now = Date.now();
+    const categories = driver.CATEGORIES.map((c) => {
+      const l = has.get(c.id);
+      const t = last.get(c.id);
+      let state = 'available', retryAt = null;
+      if (l && l.status === 'approved') state = 'owned';
+      else if (c.requires && !(has.get(c.requires) && has.get(c.requires).status === 'approved')) state = 'locked';
+      else if (t && t.finished_at && t.passed === false && now - new Date(t.finished_at).getTime() < driver.RETRY_COOLDOWN_MS) {
+        state = 'cooldown'; retryAt = new Date(new Date(t.finished_at).getTime() + driver.RETRY_COOLDOWN_MS).toISOString();
+      }
+      return { id: c.id, title: c.title, requires: c.requires, state, retryAt,
+        licenseNumber: l ? l.license_number : null, issuedAt: l ? l.reviewed_at : null,
+        lastScore: t && t.finished_at ? t.score : null };
+    });
+    return res.json({ categories, passScore: driver.PASS_SCORE, testSize: driver.TEST_SIZE, timeLimitSec: driver.TIME_LIMIT_MS / 1000 });
+  } catch (e) {
+    console.error('[gov/driver] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+/** POST /api/gov/driver/test { characterCaseNumber, category } — начать тест */
+router.post('/driver/test', requireAuth, async (req, res) => {
+  const category = String(req.body?.category || '');
+  const cat = driver.CATEGORIES.find((c) => c.id === category);
+  if (!cat) return res.status(400).json({ error: 'invalid_category' });
+  try {
+    const r = await myApprovedCharacter(req.user.uid, req.body?.characterCaseNumber);
+    if (r.error) return res.status(r.status).json({ error: r.error });
+    const charId = r.character.id;
+    const owned = await query(`SELECT category FROM gov_licenses WHERE character_id = $1 AND license_type = 'driver' AND status = 'approved'`, [charId]);
+    const ownedSet = new Set(owned.rows.map((x) => x.category));
+    if (ownedSet.has(category)) return res.status(409).json({ error: 'already_owned' });
+    if (cat.requires && !ownedSet.has(cat.requires)) return res.status(409).json({ error: 'requires_category', requires: cat.requires });
+    const last = await query(`SELECT finished_at, passed FROM driver_tests WHERE character_id = $1 AND category = $2 ORDER BY started_at DESC LIMIT 1`, [charId, category]);
+    const t = last.rows[0];
+    if (t && t.finished_at && t.passed === false && Date.now() - new Date(t.finished_at).getTime() < driver.RETRY_COOLDOWN_MS) {
+      return res.status(429).json({ error: 'retry_cooldown', retryAt: new Date(new Date(t.finished_at).getTime() + driver.RETRY_COOLDOWN_MS).toISOString() });
+    }
+    const ids = driver.pickQuestions(category);
+    const { rows } = await query(
+      `INSERT INTO driver_tests (user_id, character_id, category, question_ids) VALUES ($1, $2, $3, $4) RETURNING id, started_at`,
+      [req.user.uid, charId, category, JSON.stringify(ids)]
+    );
+    return res.status(201).json({
+      testId: Number(rows[0].id), category, questions: driver.publicQuestions(ids),
+      passScore: driver.PASS_SCORE, expiresAt: new Date(new Date(rows[0].started_at).getTime() + driver.TIME_LIMIT_MS).toISOString(),
+    });
+  } catch (e) {
+    console.error('[gov/driver/test] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+/** POST /api/gov/driver/test/:id/submit { answers: { qid: optionIndex } } — сдать тест */
+router.post('/driver/test/:id(\\d+)/submit', requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const { pool } = require('../db/pool');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query('SELECT * FROM driver_tests WHERE id = $1 FOR UPDATE', [id]);
+    const t = rows[0];
+    if (!t || Number(t.user_id) !== Number(req.user.uid)) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'not_found' }); }
+    if (t.finished_at) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'already_submitted' }); }
+    const expired = Date.now() - new Date(t.started_at).getTime() > driver.TIME_LIMIT_MS + 15000;
+    const result = expired ? { score: 0, total: t.question_ids.length, passed: false, mistakes: [] } : driver.grade(t.question_ids, req.body?.answers || {});
+    await client.query('UPDATE driver_tests SET finished_at = now(), score = $2, passed = $3 WHERE id = $1', [id, result.score, result.passed]);
+    let license = null;
+    if (result.passed) {
+      const number = driver.licenseNumber();
+      const ins = await client.query(
+        `INSERT INTO gov_licenses (user_id, character_id, license_type, category, license_number, form_data, status, reviewed_at)
+         VALUES ($1, $2, 'driver', $3, $4, $5, 'approved', now())
+         ON CONFLICT DO NOTHING
+         RETURNING id, category, license_number, reviewed_at`,
+        [t.user_id, t.character_id, t.category, number, JSON.stringify({ testScore: result.score, testTotal: result.total })]
+      );
+      license = ins.rows[0] || null;
+    }
+    await client.query('COMMIT');
+    if (license) {
+      const ch = await query('SELECT full_name, persona_user_id FROM gov_applications WHERE id = $1', [t.character_id]);
+      const c = ch.rows[0] || {};
+      require('../phoneNotify').deliver({
+        userId: c.persona_user_id || t.user_id, category: 'admin', app: 'gov',
+        title: 'Права категории ' + t.category + ' выданы',
+        body: `${c.full_name || 'Персонаж'} сдал тест ${result.score}/${result.total}. Номер: ${license.license_number}`,
+        botText: `<b>Водительские права выданы</b>\nКатегория ${t.category} · ${license.license_number}`,
+      }).catch(() => {});
+    }
+    return res.json(Object.assign({ expired }, result, { license, retryAfterSec: result.passed ? 0 : driver.RETRY_COOLDOWN_MS / 1000 }));
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('[gov/driver/submit] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  } finally {
+    client.release();
   }
 });
 
