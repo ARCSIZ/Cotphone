@@ -32,7 +32,7 @@
     moon: (c) => `<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" fill="${c}"/></svg>`,
     bellOff: (c) => `<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.4 15.5A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.5L18 12.6V9a6 6 0 0 0-6-6Z" fill="${c}"/><path d="M3.5 3l17 18" stroke="${c}" stroke-width="2.4" stroke-linecap="round"/></svg>`,
     rot: (c) => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 1 0 9 9" stroke="${c}" stroke-width="2.4" stroke-linecap="round"/><path d="M21 4v5h-5" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><rect x="9" y="10.5" width="6" height="5" rx="1" fill="${c}"/><path d="M10 10.5V9a2 2 0 0 1 4 0v1.5" stroke="${c}" stroke-width="1.6"/></svg>`,
-    battery: (c, pct) => `<svg width="26" height="13" viewBox="0 0 26 13" fill="none"><rect x="1" y="1" width="21" height="11" rx="3" stroke="${c}" opacity=".45"/><rect x="2.6" y="2.6" width="${Math.max(2, 17.8 * pct).toFixed(1)}" height="7.8" rx="1.6" fill="${c}"/><rect x="23.2" y="4.4" width="1.6" height="4.2" rx=".8" fill="${c}" opacity=".45"/></svg>`,
+    battery: (c, pct, fill) => `<svg width="26" height="13" viewBox="0 0 26 13" fill="none"><rect x="1" y="1" width="21" height="11" rx="3" stroke="${c}" opacity=".45"/><rect x="2.6" y="2.6" width="${Math.max(2, 17.8 * pct).toFixed(1)}" height="7.8" rx="1.6" fill="${fill || c}" class="${fill ? 'batt-lp' : ''}"/><rect x="23.2" y="4.4" width="1.6" height="4.2" rx=".8" fill="${c}" opacity=".45"/></svg>`,
   };
   const BIG = {
     airplane: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M21 15.5v-1.7l-8-5V3.5a1.5 1.5 0 0 0-3 0v5.3l-8 5v1.7l8-2.5v5.2l-2 1.5V21l3.5-1 3.5 1v-1.3l-2-1.5V13z" fill="currentColor"/></svg>',
@@ -52,7 +52,8 @@
     flash: '<svg width="24" height="26" viewBox="0 0 24 24" fill="none"><path d="M8 2h8v4l-2 3v11a2 2 0 0 1-2 2h0a2 2 0 0 1-2-2V9L8 6V2Z" fill="currentColor"/><circle cx="12" cy="13" r="1.3" fill="#000" opacity=".5"/></svg>',
     rec: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>',
     cam: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M4 7h3l1.6-2.2h6.8L17 7h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" fill="currentColor"/><circle cx="12" cy="13" r="3.6" fill="#000" opacity=".45"/></svg>',
-    gear: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" stroke="currentColor" stroke-width="2"/><path d="M19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7 7 0 0 1-1.7 1l-.3 2h-4l-.3-2a7 7 0 0 1-1.7-1l-1.9.7-2-3.4 1.6-1.2a7 7 0 0 1 0-3L3 9.3l2-3.4 1.9.7a7 7 0 0 1 1.7-1l.3-2h4l.3 2a7 7 0 0 1 1.7 1l1.9-.7 2 3.4-1.6 1.2a7 7 0 0 1 0 3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+    gear: '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6c.6.2 1.2.5 1.7.9l2.5-.9 1.7 2.9-2 1.7c.1.6.1 1.2 0 1.8l2 1.7-1.7 2.9-2.5-.9c-.5.4-1.1.7-1.7.9l-.5 2.6h-3.4l-.5-2.6c-.6-.2-1.2-.5-1.7-.9l-2.5.9-1.7-2.9 2-1.7a5.6 5.6 0 0 1 0-1.8l-2-1.7 1.7-2.9 2.5.9c.5-.4 1.1-.7 1.7-.9L10.3 2Zm1.7 6.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Z" transform="translate(0 1)"/></svg>',
+    leaf: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none"><rect x="3" y="7" width="15" height="10" rx="2.6" stroke="currentColor" stroke-width="2"/><rect x="5.5" y="9.5" width="6" height="5" rx="1" fill="currentColor"/><rect x="19.5" y="10.2" width="1.8" height="3.6" rx=".9" fill="currentColor"/></svg>',
     plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     power: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>',
     play: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',
@@ -88,7 +89,7 @@
     else if (cc.cellular) h += I.signal(c);
     if (cc.wifi && !cc.airplane) h += I.wifi(c);
     if (vpnOn() && !cc.airplane && (cc.wifi || cc.cellular)) h += '<span class="status-vpn">VPN</span>';
-    h += I.battery(c, battery.level);
+    h += I.battery(c, battery.level, S().cc.lowPower ? '#FFD60A' : null);
     return h;
   }
   function renderStatus() {
@@ -134,6 +135,27 @@
   function btn(id, icon, on, color, cls) {
     return `<div class="cc-btn glass ${cls || ''} ${on ? 'on ' + (color || '') : ''}" data-cc="${id}">${icon}</div>`;
   }
+  // Группа связи: сначала раскрывается крупной панелью, и только там кнопки нажимаются (как на iPhone)
+  let connExpanded = false;
+  const CONN = [
+    ['airplane', 'Авиарежим', 'orange'], ['cellular', 'Сотовые данные', 'green'], ['wifi', 'Wi-Fi', 'blue'],
+    ['bluetooth', 'Bluetooth', 'blue'], ['airdrop', 'AirDrop', 'blue'], ['hotspot', 'Режим модема', 'green'], ['vpn', 'VPN', 'blue'],
+  ];
+  function connState(id, c) {
+    if (id === 'wifi') return c.wifi && !c.airplane;
+    if (id === 'cellular') return c.cellular && !c.airplane;
+    if (id === 'vpn') return vpnOn();
+    return !!c[id];
+  }
+  function connPanel(c) {
+    return `<div class="cc-conn-panel glass" data-conn-panel>
+      ${CONN.map(([id, label, color]) => {
+        const on = connState(id, c);
+        const icon = { airplane: BIG.airplane, cellular: BIG.cell, wifi: BIG.wifi, bluetooth: BIG.bt, airdrop: BIG.airdrop, hotspot: BIG.hotspot, vpn: BIG.globe }[id];
+        return `<div class="cc-conn-item"><div class="cc-btn ${on ? 'on ' + color : ''}" data-cc="${id}">${icon}</div><div class="cc-conn-label">${label}<small>${on ? 'Вкл.' : 'Выкл.'}</small></div></div>`;
+      }).join('')}
+    </div>`;
+  }
   function renderCC() {
     const s = S(), c = s.cc;
     const vol = s.volume / 16;
@@ -147,10 +169,10 @@
         ${c.airplane ? I.airplane('#fff') + '<span>Авиарежим</span>' : (c.cellular ? I.signal('#fff') + '<span>Cotphone 5G</span>' : '<span>Нет сети</span>')}
         ${c.wifi && !c.airplane ? I.wifi('#fff') : ''}
         ${vpnOn() && !c.airplane ? '<span class="cc-vpn">VPN</span>' : ''}
-        <span class="sp"></span><span>${pct} %</span>${I.battery('#fff', battery.level)}
+        <span class="sp"></span><span>${pct} %</span>${I.battery('#fff', battery.level, c.lowPower ? '#FFD60A' : null)}
       </div>
       <div class="cc-grid">
-        <div class="cc-tile w2 h2 glass cc-conn">
+        <div class="cc-tile w2 h2 glass cc-conn${connExpanded ? ' expanded' : ''}" data-conn>
           ${btn('airplane', BIG.airplane, c.airplane, 'orange')}
           ${btn('airdrop', BIG.airdrop, c.airdrop, 'blue')}
           ${btn('wifi', BIG.wifi, c.wifi && !c.airplane, 'blue')}
@@ -166,11 +188,13 @@
           <div class="cc-media-title">Не исполняется</div>
           <div class="cc-media-ctrl">${BIG.prev}${BIG.play}${BIG.next}</div>
         </div>
+        ${connExpanded ? connPanel(c) : ''}
         ${btn('rotationLock', BIG.rot, c.rotationLock, 'green', 'cc-tile round')}
         ${btn('silent', c.silent ? BIG.bellOff : BIG.bell, c.silent, 'red', 'cc-tile round')}
         <div class="cc-tile h2 glass cc-slider" data-slider="brightness"><div class="fill" style="height:${(c.brightness * 100).toFixed(0)}%"></div><div class="ico">${BIG.sun}</div></div>
         <div class="cc-tile h2 glass cc-slider ${c.silent || vol === 0 ? 'muted' : ''}" data-slider="volume"><div class="fill" style="height:${(vol * 100).toFixed(0)}%"></div><div class="ico">${c.silent || vol === 0 ? BIG.spkOff : BIG.spk}</div></div>
-        <div class="cc-tile w2 glass cc-focus ${c.focus ? 'on' : ''}" data-cc="focus"><div class="cc-fico">${BIG.moon}</div><div class="t">Фокусиро&shy;вание<small>${c.focus ? 'Не беспокоить' : 'Выключено'}</small></div></div>
+        ${btn('focus', BIG.moon, c.focus, 'purple', 'cc-tile round')}
+        ${btn('lowPower', BIG.leaf, c.lowPower, 'orange', 'cc-tile round')}
         ${btn('flashlight', BIG.flash, flashlight, 'blue', 'cc-tile round')}
         ${btn('record', BIG.rec, !!recording, 'red', 'cc-tile round')}
         ${btn('camera', BIG.cam, false, '', 'cc-tile round')}
@@ -180,9 +204,13 @@
   }
 
   ccSheet.addEventListener('click', (e) => {
+    // Свёрнутая группа связи: любое нажатие только раскрывает её
+    const connTile = e.target.closest('[data-conn]');
+    if (connTile && !connExpanded) { connExpanded = true; haptic('light'); renderCC(); return; }
+    if (connExpanded && !e.target.closest('[data-conn-panel]')) { connExpanded = false; renderCC(); return; }
     const t = e.target.closest('[data-cc]');
     if (!t) {
-      if (!e.target.closest('.cc-tile, .cc-round')) closeShades();
+      if (!e.target.closest('.cc-tile, .cc-round, [data-conn-panel]')) closeShades();
       return;
     }
     const id = t.getAttribute('data-cc');
@@ -195,11 +223,11 @@
         break;
       case 'wifi': setCc({ wifi: !(c.wifi && !c.airplane) }); break;
       case 'cellular': if (!c.airplane) setCc({ cellular: !c.cellular }); break;
-      case 'bluetooth': case 'hotspot': case 'airdrop': case 'rotationLock': case 'silent': case 'focus':
+      case 'bluetooth': case 'hotspot': case 'airdrop': case 'rotationLock': case 'silent': case 'focus': case 'lowPower':
         setCc({ [id]: !c[id] }); break;
       case 'flashlight': toggleFlashlight(); return;
       case 'record': toggleRecording(); return;
-      case 'vpn': closeShades(); window.PhoneUI.openAppFromSystem('vpn'); return;
+      case 'vpn': connExpanded = false; closeShades(); window.PhoneUI.openAppFromSystem('vpn'); return;
       case 'camera': closeShades(); window.PhoneUI.openAppFromSystem('instagram'); return;
       case 'openSettings': case 'openSettings2': closeShades(); window.PhoneUI.openAppFromSystem('settings'); return;
       case 'power': closeShades(); document.getElementById('hwPower').dispatchEvent(new PointerEvent('pointerdown')); return;
@@ -268,6 +296,7 @@
   function openNC() { hideBanners(); prepNC(); nc.classList.add('open'); setNC(1, true); }
   function openCC() { hideBanners(); renderCC(); cc.classList.add('open'); setCC(1, true); }
   function closeShades() {
+    connExpanded = false;
     if (nc.classList.contains('open') || nc.classList.contains('dragging')) { nc.classList.remove('open', 'dragging'); setNC(0, true); }
     if (cc.classList.contains('open') || cc.classList.contains('dragging')) { cc.classList.remove('open', 'dragging'); setCC(0, true); }
   }

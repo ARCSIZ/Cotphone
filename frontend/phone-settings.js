@@ -286,7 +286,7 @@
     notifSound: true,      // звук уведомлений на телефоне
     cc: {                  // пункт управления
       airplane: false, wifi: true, cellular: true, bluetooth: true, hotspot: false, airdrop: false,
-      rotationLock: false, silent: false, focus: false, brightness: 1,
+      rotationLock: false, silent: false, focus: false, lowPower: false, brightness: 1,
     },
     iconSize: 'small',
     theme: 'classic',

@@ -33,7 +33,7 @@ html,body{ height:100%; overflow:hidden; background:#0a0a0f; font-family:-apple-
 @keyframes pulse{ 0%,100%{ opacity:1; } 50%{ opacity:.3; } }
 
 .list-scroll{
-  position:absolute; inset:0; top:calc(60px + env(safe-area-inset-top, 0px)); overflow-y:auto; -webkit-overflow-scrolling:touch;
+  position:absolute; inset:0; top:calc(104px + env(safe-area-inset-top, 0px)); overflow-y:auto; -webkit-overflow-scrolling:touch;
   padding:10px 14px 30px;
   display:flex; flex-direction:column;
 }
@@ -221,7 +221,7 @@ html,body{ height:100%; overflow:hidden; background:#0a0a0f; font-family:-apple-
   animation:spin .7s linear infinite;
 }
 @keyframes spin{ to{ transform:rotate(360deg); } }
-.forbes-tabs{display:flex;gap:4px;margin:0 16px 10px;padding:3px;border-radius:12px;background:rgba(255,255,255,.07)}
+.forbes-tabs{position:absolute;left:0;right:0;top:calc(60px + env(safe-area-inset-top, 0px));z-index:101;display:flex;gap:4px;margin:0 16px;padding:3px;border-radius:12px;background:rgba(255,255,255,.07)}
 .forbes-tab{flex:1;border:0;background:transparent;color:rgba(255,255,255,.65);font:600 13px -apple-system,system-ui,sans-serif;padding:7px 0;border-radius:9px;cursor:pointer;transition:background .2s,color .2s}
 .forbes-tab.active{background:rgba(255,255,255,.16);color:#fff}
 .org-row{cursor:default}
