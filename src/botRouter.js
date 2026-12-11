@@ -1,6 +1,6 @@
 /**
  * Команды бота поверх botPolling.js:
- *   /register  — текстовая регистрация персонажа (вопросы как в анкете USA.gov, без фото)
+ *   /register  — регистрация персонажа в чате (вопросы как в анкете USA.gov, первым шагом фото)
  *   /cancel    — прервать текущий диалог
  *   /promo КОД — активировать промокод
  *   /sub       — проверить обязательную подписку
@@ -19,6 +19,7 @@ const PORT = process.env.PORT || 3000;
 const SELF = `http://127.0.0.1:${PORT}`;
 
 const STEPS = [
+  { id: 'photo', q: 'Пришлите фотографию персонажа — портрет для удостоверения личности (как обычное фото, не файлом).', photo: true },
   { id: 'lastName', q: 'Фамилия персонажа', ex: 'Волков', min: 2, max: 40 },
   { id: 'firstName', q: 'Имя персонажа', ex: 'Артём', min: 2, max: 40 },
   { id: 'middleName', q: 'Второе имя персонажа (если нет — напишите «нет»)', min: 2, max: 40 },
@@ -79,6 +80,7 @@ function create(tgCall) {
   }
   function validate(st, raw) {
     const v = String(raw || '').trim();
+    if (st.photo) return { err: 'Нужна именно фотография: нажмите скрепку и выберите фото.' };
     if (st.choices) return st.choices.includes(v) ? { v } : { err: 'Выберите вариант кнопкой ниже.' };
     if (st.date) {
       const m = v.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
@@ -100,13 +102,44 @@ function create(tgCall) {
     if (u.is_banned) return send(chatId, 'Аккаунт заблокирован.');
     if (!(await subscriptionGate(chatId, tgId))) return;
     await setSession(tgId, 'reg', { i: 0, form: {} });
-    await send(chatId, 'Заполним анкету персонажа прямо здесь. Фото можно будет добавить позже в USA.gov. После отправки анкету проверит администрация.');
+    await send(chatId, 'Заполним анкету персонажа прямо здесь. После отправки анкету проверит администрация.');
     return askStep(chatId, 0);
   }
-  async function regAnswer(chatId, tgId, sess, raw) {
+  /** Скачивает фото из Telegram и сохраняет в uploads, как загрузка из Mini App. */
+  async function savePhoto(tgId, fileId) {
+    const f = await tgCall('getFile', { file_id: fileId });
+    if (!f || !f.ok || !f.result.file_path) throw new Error('getFile failed');
+    if (f.result.file_size && f.result.file_size > 8 * 1024 * 1024) throw new Error('too_big');
+    const r = await fetch(`https://api.telegram.org/file/bot${process.env.BOT_TOKEN}/${f.result.file_path}`);
+    if (!r.ok) throw new Error('download failed');
+    const raw = Buffer.from(await r.arrayBuffer());
+    const { compressImage, guessExt } = require('./routes/upload');
+    const ext0 = (f.result.file_path.split('.').pop() || 'jpg').toLowerCase();
+    const mime0 = ext0 === 'png' ? 'image/png' : ext0 === 'webp' ? 'image/webp' : 'image/jpeg';
+    const { buffer, mime } = await compressImage(raw, mime0);
+    const ext = guessExt(mime);
+    const u = await userByTg(tgId);
+    const { rows } = await query(
+      'INSERT INTO uploads (owner_id, filename, mime_type, data) VALUES ($1, $2, $3, $4) RETURNING id',
+      [u.id, `${Date.now()}-tg${ext}`, mime, buffer]);
+    return `/api/upload/${rows[0].id}${ext}`;
+  }
+  async function regPhoto(chatId, tgId, sess, msg) {
+    const st = STEPS[sess.data.i];
+    if (!st.photo) return send(chatId, 'Сейчас нужен текстовый ответ на вопрос выше.');
+    const sizes = msg.photo || [];
+    const doc = msg.document && /^image\/(jpeg|png|webp)$/.test(msg.document.mime_type || '') ? msg.document : null;
+    const fileId = sizes.length ? sizes[sizes.length - 1].file_id : doc && doc.file_id;
+    if (!fileId) return send(chatId, 'Нужна фотография в формате JPG, PNG или WEBP.');
+    let url;
+    try { url = await savePhoto(tgId, fileId); }
+    catch (e) { return send(chatId, e.message === 'too_big' ? 'Фото больше 8 МБ, пришлите поменьше.' : 'Не удалось сохранить фото, попробуйте ещё раз.'); }
+    return regAnswer(chatId, tgId, sess, url, true);
+  }
+  async function regAnswer(chatId, tgId, sess, raw, isPhoto) {
     const i = sess.data.i;
     const st = STEPS[i];
-    const r = validate(st, raw);
+    const r = isPhoto ? { v: raw } : validate(st, raw);
     if (r.err) return send(chatId, esc(r.err));
     const form = { ...sess.data.form, [st.id]: st.id === 'middleName' && /^нет$/i.test(r.v) ? 'Нет' : r.v };
     if (i + 1 < STEPS.length) { await setSession(tgId, 'reg', { i: i + 1, form }); return askStep(chatId, i + 1); }
@@ -140,6 +173,18 @@ function create(tgCall) {
   }
 
   // ── Администрация ─────────────────────────────────────────
+  /** Отправляет фото анкеты из нашей БД (/api/upload/ID.ext) в чат — Telegram не видит наш сервер по ссылке. */
+  async function sendStoredPhoto(chatId, url, caption) {
+    const m = String(url || '').match(/^\/api\/upload\/(\d+)\./);
+    if (!m) return;
+    const { rows } = await query('SELECT mime_type, data, filename FROM uploads WHERE id = $1', [m[1]]);
+    if (!rows.length) return;
+    const fd = new FormData();
+    fd.append('chat_id', String(chatId));
+    if (caption) fd.append('caption', String(caption).slice(0, 200));
+    fd.append('photo', new Blob([rows[0].data], { type: rows[0].mime_type }), rows[0].filename || 'photo.jpg');
+    await fetch(`https://api.telegram.org/bot${process.env.BOT_TOKEN}/sendPhoto`, { method: 'POST', body: fd });
+  }
   async function staffOnly(chatId, tgId) {
     const u = await userByTg(tgId);
     if (!u || !(isStaff(u.role) || u.is_admin)) { await send(chatId, 'Команда доступна только администрации.'); return null; }
@@ -155,6 +200,7 @@ function create(tgCall) {
       const full = await api(u, 'GET', '/api/admin/applications/' + encodeURIComponent(a0.case_number));
       const a = (full.ok && (full.data.application || full.data)) || a0;
       const f = a.form_data || a0.form_data_brief || {};
+      await sendStoredPhoto(chatId, f.photo, a.full_name).catch(() => {});
       const bio = String(f.bio || '').slice(0, 700);
       await send(chatId,
         `<b>${esc(a.full_name)}</b> · дело <code>${esc(a.case_number)}</code>${a.tg_username ? " · @" + esc(a.tg_username) : ""}\n` +
@@ -176,8 +222,13 @@ function create(tgCall) {
   async function onMessage(msg) {
     if (!msg.chat || msg.chat.type !== 'private') return false;
     const chatId = msg.chat.id, tgId = msg.from && msg.from.id;
-    const text = String(msg.text || '').trim();
+    const text = String(msg.text || msg.caption || '').trim();
     if (!tgId) return false;
+    if (msg.photo || msg.document) {
+      const sess = await getSession(tgId);
+      if (sess && sess.state === 'reg') { await regPhoto(chatId, tgId, sess, msg); return true; }
+      return false;
+    }
     const [cmd, ...rest] = text.split(/\s+/);
     const arg = rest.join(' ');
     switch (cmd.toLowerCase().replace(/@\w+$/, '')) {
@@ -232,7 +283,32 @@ function create(tgCall) {
     }
   }
 
-  return { onMessage, onCallback, subscriptionGate };
+  // ── Меню команд (список, который появляется по «/») ───────
+  const PLAYER_COMMANDS = [
+    { command: 'start', description: 'Открыть Котфон' },
+    { command: 'register', description: 'Анкета нового персонажа' },
+    { command: 'promo', description: 'Активировать промокод: /promo КОД' },
+    { command: 'me', description: 'Мой аккаунт' },
+    { command: 'sub', description: 'Проверить подписку на канал и группу' },
+    { command: 'cancel', description: 'Отменить текущую анкету' },
+  ];
+  const STAFF_COMMANDS = [
+    ...PLAYER_COMMANDS,
+    { command: 'queue', description: 'Анкеты на проверке' },
+    { command: 'approve', description: 'Одобрить: /approve НОМЕР' },
+    { command: 'reject', description: 'Отклонить: /reject НОМЕР причина' },
+  ];
+  async function syncCommands() {
+    await tgCall('setMyCommands', { commands: PLAYER_COMMANDS, scope: { type: 'all_private_chats' }, language_code: '' });
+    await tgCall('setMyCommands', { commands: PLAYER_COMMANDS, scope: { type: 'default' } });
+    const { rows } = await query(`SELECT tg_id, role, is_admin FROM users WHERE (role <> 'user' OR is_admin) AND tg_id > 0 AND owner_user_id IS NULL`);
+    for (const r of rows) {
+      if (!(isStaff(r.role) || r.is_admin)) continue;
+      await tgCall('setMyCommands', { commands: STAFF_COMMANDS, scope: { type: 'chat', chat_id: Number(r.tg_id) } }).catch(() => {});
+    }
+  }
+
+  return { onMessage, onCallback, subscriptionGate, syncCommands };
 }
 
 module.exports = { create, STEPS };

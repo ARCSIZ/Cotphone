@@ -36,7 +36,10 @@ async function isMember(chatId, tgId) {
   const key = chatId + ':' + tgId;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < (hit.ok ? OK_TTL : NO_TTL)) return hit.ok;
-  let ok = true;
+  // Строгая проверка: доступ только если Telegram подтвердил участие.
+  // Ответ Telegram с ошибкой (пользователя нет в чате, бот не видит чат и т.п.) = не пускаем.
+  // Исключение — сбой сети/таймаут или лимит Telegram: пропускаем, ничего не кэшируя.
+  let ok = false, cacheOk = false;
   try {
     const url = `https://api.telegram.org/bot${BOT_TOKEN}/getChatMember?chat_id=${encodeURIComponent(chatId)}&user_id=${encodeURIComponent(tgId)}`;
     const ctrl = new AbortController();
@@ -46,18 +49,21 @@ async function isMember(chatId, tgId) {
     if (d && d.ok) {
       const m = d.result || {};
       ok = OK_STATUSES.has(m.status) && !(m.status === 'restricted' && m.is_member === false);
+      cacheOk = ok;
+    } else if (!d || d.error_code === 429 || d.error_code >= 500) {
+      return true; // лимит или сбой Telegram — не наказываем игрока и не кэшируем
     } else {
-      // Бот не админ в чате / чат не найден — не блокируем игроков из-за настройки.
-      if (d && d.description) console.warn('[subscription] getChatMember failed for', chatId, '-', d.description);
-      ok = true;
+      if (d && d.description && !/user not found|PARTICIPANT_ID_INVALID/i.test(d.description)) {
+        console.warn('[subscription] getChatMember failed for', chatId, '-', d.description, '(бот должен быть администратором этого чата)');
+      }
+      ok = false;
     }
   } catch (e) {
-    ok = true; // сеть/таймаут — fail-open
+    return true; // сеть/таймаут — пропускаем без кэша, следующий запрос проверит заново
   }
-  cache.set(key, { at: Date.now(), ok });
+  cache.set(key, { at: Date.now(), ok: cacheOk });
   return ok;
 }
-
 /** @returns {Promise<{ok:boolean, missing:Array<{title,url}>}>} */
 async function check(tgId) {
   const chats = requiredChats();
