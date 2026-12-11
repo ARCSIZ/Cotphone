@@ -20,7 +20,7 @@ const { pool, query } = require('./db/pool');
 
 const PERSONA_START_USD = Number.isFinite(Number(process.env.PERSONA_START_USD))
   ? Math.max(0, Number(process.env.PERSONA_START_USD))
-  : 1000;
+  : 4500;
 
 /** Уже существующая persona_user_id анкеты либо создаёт её. Только для одобренных анкет. */
 async function ensurePersona(applicationId) {

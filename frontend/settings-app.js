@@ -62,6 +62,7 @@
 
   // ── Иконки ──
   const I = {
+    gift: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3.5" y="9" width="17" height="11.5" rx="2" stroke="#fff" stroke-width="1.9"/><path d="M2.5 9h19M12 9v11.5M12 9c-1.5-3.8-6.5-4.2-6.5-1.4C5.5 9 12 9 12 9zm0 0c1.5-3.8 6.5-4.2 6.5-1.4C18.5 9 12 9 12 9z" stroke="#fff" stroke-width="1.9" stroke-linejoin="round"/></svg>',
     chev: '<svg width="8" height="14" viewBox="0 0 8 14" fill="none"><path d="M1.5 1.5l5 5.5-5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     back: '<svg width="12" height="20" viewBox="0 0 12 20" fill="none"><path d="M10 2L2 10l8 8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -130,6 +131,7 @@
           ${row({ act: 'go', v: 'action', icon: I.action, color: '#FF9F0A', label: 'Кнопка «Действие»', value: actionName(s.actionButton) })}
         </div>
         <div class="group">
+          ${row({ act: 'go', v: 'promo', icon: I.gift, color: '#34C759', label: 'Промокод' })}
           ${row({ act: 'go', v: 'about', icon: I.info, color: '#8E8E93', label: 'Об этом телефоне' })}
         </div>`;
       },
@@ -328,6 +330,16 @@
       },
     },
 
+    promo: {
+      title: 'Промокод',
+      render() {
+        return `<div class="group-title">Введите промокод</div>
+          <div class="group noicons"><div class="row email-row"><input id="promoInput" style="text-transform:uppercase" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Например, PROMO2027"></div></div>
+          <div class="group-foot" id="promoMsg">Промокод активируется один раз на аккаунт. Награда придёт в кошелёк активного персонажа${charName() ? ' — ' + esc(charName()) : ''}.</div>
+          <div class="btn" data-act="redeempromo">Активировать</div>`;
+      },
+    },
+
     about: {
       title: 'Об этом телефоне',
       render() {
@@ -433,6 +445,33 @@
         break;
       }
       case 'opengov': try { window.parent.postMessage({ type: 'open-app', app: 'gov' }, window.location.origin); } catch (er) { /* noop */ } break;
+      case 'redeempromo': {
+        const inp = document.getElementById('promoInput');
+        const msg = document.getElementById('promoMsg');
+        const code = (inp && inp.value || '').trim();
+        if (!code) { if (inp) inp.focus(); break; }
+        if (t.dataset.busy) break;
+        t.dataset.busy = '1'; t.style.opacity = '.6';
+        const ERR = {
+          promo_invalid: 'Такого промокода нет или срок его действия закончился.',
+          promo_already_used: 'Вы уже активировали этот промокод.',
+          promo_exhausted: 'Активации этого промокода закончились.',
+          promo_account_too_new: 'Этот промокод доступен только аккаунтам постарше.',
+          character_locked: 'Сначала выберите персонажа с одобренной анкетой.',
+          too_many_requests: 'Слишком много попыток. Подождите минуту.',
+          promo_blocked: 'Слишком много неверных кодов. Попробуйте через час.',
+        };
+        api('/api/promo/redeem', { method: 'POST', body: JSON.stringify({ code }) })
+          .then((r) => {
+            const parts = [r.rewardUsd > 0 ? '$' + Number(r.rewardUsd).toLocaleString('en-US') : null, r.rewardStars > 0 ? r.rewardStars + ' звёзд' : null].filter(Boolean).join(' и ');
+            if (msg) { msg.textContent = 'Готово: +' + parts + ' на кошелёк персонажа.'; msg.style.color = '#30D158'; }
+            if (inp) inp.value = '';
+            loadProfile();
+          })
+          .catch((er) => { if (msg) { msg.textContent = ERR[er.code] || 'Не удалось активировать. Проверьте соединение.'; msg.style.color = '#FF453A'; } })
+          .finally(() => { delete t.dataset.busy; t.style.opacity = ''; });
+        break;
+      }
       case 'saveemail': {
         const inp = document.getElementById('emailLocal');
         const msg = document.getElementById('emailMsg');

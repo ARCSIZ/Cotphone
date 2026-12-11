@@ -52,7 +52,7 @@ const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 // Каждое приложение телефона (iframe) входит само — это ~10 запросов на одно открытие,
 // поэтому лимит щедрый: он защищает от перебора, а не от обычных перезаходов.
 app.use('/api/auth', rateLimit({ windowMs: 60 * 1000, max: 200, keyPrefix: 'auth' }));
-for (const prefix of ['/api/wallet', '/api/trading', '/api/treasury', '/api/darknet', '/api/business', '/api/factions', '/api/crime-factions']) {
+for (const prefix of ['/api/wallet', '/api/trading', '/api/treasury', '/api/darknet', '/api/business', '/api/factions', '/api/crime-factions', '/api/promo']) {
   app.use(prefix, rateLimit({ windowMs: 60 * 1000, max: 60, keyPrefix: 'money' + prefix, methods: WRITE_METHODS }));
 }
 // Общий лимит на остальные изменяющие запросы. /api/server (Lua-бот Roblox)
@@ -103,6 +103,7 @@ app.use('/api/darknet', personaScope('strict'), require('./routes/darknet'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/server', require('./routes/serverApi'));
 app.use('/api/phone', personaScope('soft'), require('./routes/phone'));
+app.use('/api/promo', require('./routes/promo'));
 
 // ── 404 для неизвестных API-роутов ─────────────────────────────
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));

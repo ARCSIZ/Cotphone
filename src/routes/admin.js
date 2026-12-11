@@ -406,11 +406,10 @@ router.patch('/factions/:id', async (req, res) => {
       // ДРУГУЮ фракцию через приглашение — тогда его нельзя одновременно
       // сделать owner'ом этой. Проверяем явно, чтобы дать админу понятную
       // ошибку, а не 500 от уникального индекса idx_faction_members_one_per_user.
-      const elsewhere = await query(
-        'SELECT 1 FROM faction_members WHERE user_id = $1 AND faction_id != $2',
-        [faction.owner_id, factionId]
-      );
-      if (elsewhere.rows.length > 0) {
+      // Владелец может состоять в других фракциях; проверяем только аккаунтный лимит владения.
+      const limits = require('../limits');
+      const overLimit = (await limits.factionsOwnedByAccount(faction.owner_id, { excludeFactionId: factionId })) >= limits.FACTION_OWN_PER_ACCOUNT;
+      if (overLimit) {
         // Откатываем статус обратно в pending — заявка остаётся на рассмотрении.
         await query(
           `UPDATE factions SET status = 'pending', reviewed_by = NULL, reviewed_at = NULL WHERE id = $1`,
@@ -745,11 +744,9 @@ router.patch('/business/:id', async (req, res) => {
       // тогда его нельзя одновременно сделать owner'ом этого. Проверяем явно,
       // чтобы вернуть админу понятную ошибку, а не 500 от уникального индекса
       // idx_business_members_one_per_user.
-      const elsewhere = await query(
-        'SELECT 1 FROM business_members WHERE user_id = $1 AND business_id != $2',
-        [business.owner_id, businessId]
-      );
-      if (elsewhere.rows.length > 0) {
+      // Лимит 2 бизнеса на персонажа (эту заявку не считаем).
+      const limits = require('../limits');
+      if (!(await limits.canHoldAnotherBusiness(business.owner_id, { excludeBusinessId: businessId }))) {
         await query(
           `UPDATE businesses SET status = 'pending', reviewed_by = NULL, reviewed_at = NULL WHERE id = $1`,
           [businessId]
@@ -1032,9 +1029,52 @@ router.get('/users/:userId/characters', async (req, res) => {
  * body: { amount: number, note?: string }  — amount может быть отрицательным (списание)
  * Доступно всем трём ролям (tech_admin, owner, admin).
  */
+/**
+ * GET /api/admin/users/:userId/characters — персонажи аккаунта с их «телефонами»:
+ * баланс, бизнесы, фракции. Нужен админке, чтобы начислять деньги конкретному персонажу.
+ */
+router.get('/users/:userId/characters', async (req, res) => {
+  const userId = parseInt(req.params.userId, 10);
+  if (!Number.isInteger(userId)) return res.status(400).json({ error: 'invalid_params' });
+  try {
+    const { rows } = await query(
+      `SELECT g.id, g.slot, g.full_name, g.status, g.passport_number, g.persona_user_id,
+              w.usd_balance,
+              (SELECT json_agg(json_build_object('id', b.id, 'name', b.name, 'role', m.role))
+                 FROM business_members m JOIN businesses b ON b.id = m.business_id AND b.status = 'approved'
+                WHERE m.user_id = g.persona_user_id) AS businesses,
+              (SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'role', m.role))
+                 FROM faction_members m JOIN factions f ON f.id = m.faction_id AND f.status = 'approved'
+                WHERE m.user_id = g.persona_user_id) AS factions
+       FROM gov_applications g
+       LEFT JOIN wallets w ON w.user_id = g.persona_user_id
+       WHERE g.user_id = $1 AND g.deleted_at IS NULL
+       ORDER BY g.slot, g.submitted_at DESC`,
+      [userId]
+    );
+    return res.json({ characters: rows.map((r) => ({
+      id: Number(r.id), slot: r.slot, fullName: r.full_name, status: r.status, passportNumber: r.passport_number,
+      personaUserId: r.persona_user_id ? Number(r.persona_user_id) : null,
+      balance: r.usd_balance != null ? Number(r.usd_balance) : null,
+      businesses: r.businesses || [], factions: r.factions || [],
+    })) });
+  } catch (e) {
+    console.error('[admin/characters] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
 router.post('/users/:userId/adjust-balance', async (req, res) => {
   if (!canManageMoney(req.user.role)) return res.status(403).json({ error: 'insufficient_role' });
-  const userId = parseInt(req.params.userId, 10);
+  const accountUserId = parseInt(req.params.userId, 10);
+  // body.personaUserId — кошелёк конкретного персонажа этого аккаунта (см. /characters).
+  let userId = accountUserId;
+  if (req.body?.personaUserId != null) {
+    const pid = parseInt(req.body.personaUserId, 10);
+    const own = await query('SELECT 1 FROM users WHERE id = $1 AND (id = $2 OR owner_user_id = $2)', [pid, accountUserId]);
+    if (!own.rows.length) return res.status(400).json({ error: 'invalid_character' });
+    userId = pid;
+  }
   const amount = Number(req.body?.amount);
   const note = req.body?.note ? String(req.body.note).slice(0, 200) : 'Admin adjustment';
   if (!Number.isFinite(amount) || amount === 0) return res.status(400).json({ error: 'invalid_amount' });

@@ -47,10 +47,18 @@ async function requireAuth(req, res, next) {
   req.user = decoded; // { uid, tg_id, is_admin }
   req.user.accountId = decoded.uid;
   try {
-    const { rows } = await query('SELECT is_banned, ban_reason FROM users WHERE id = $1', [decoded.uid]);
+    const { rows } = await query('SELECT is_banned, ban_reason, role, is_admin, tg_id FROM users WHERE id = $1', [decoded.uid]);
     if (rows.length && rows[0].is_banned) {
       return res.status(403).json({ error: 'banned', reason: rows[0].ban_reason || null });
     }
+    // Обязательная подписка на канал/группу проекта (src/subscription.js).
+    // Сотрудники не проверяются; /api/phone/subscription — сама перепроверка.
+    if (rows.length && !req.subscriptionChecked && !(rows[0].is_admin || (rows[0].role && rows[0].role !== 'user'))
+        && !String(req.originalUrl || '').startsWith('/api/phone/subscription')) {
+      const sub = await require('../subscription').check(rows[0].tg_id);
+      if (!sub.ok) return res.status(403).json({ error: 'subscription_required', missing: sub.missing });
+    }
+    req.subscriptionChecked = true;
     // Приложения «телефона» (кошелёк, Telegram, Instagram, бизнесы…) работают от
     // имени АКТИВНОГО персонажа: req.user.uid подменяется на его persona-ряд.
     // Аккаунтные маршруты (USA.gov, админка, auth) остаются на аккаунте.

@@ -25,7 +25,7 @@
   function api(path, opts) {
     return fetch(API_BASE + path, Object.assign({
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-    }, opts || {})).then((r) => r.json().then((d) => (r.ok ? d : Promise.reject(Object.assign(new Error(d.error || 'http'), { code: d.error })))));
+    }, opts || {})).then((r) => r.json().then((d) => (r.ok ? d : Promise.reject(Object.assign(new Error(d.error || 'http'), { code: d.error, missing: d.missing })))));
   }
 
   // ── Стили (держим здесь, чтобы модуль был самодостаточным) ──────
@@ -58,6 +58,18 @@
     .char-switch.show .char-lock-av{transform:scale(1)}
     .char-switch-name{font:600 18px -apple-system,system-ui,sans-serif}
     .char-switch-sub{font:400 13px -apple-system,system-ui,sans-serif;color:rgba(255,255,255,.55)}
+    .sub-gate{position:absolute;inset:0;z-index:940;display:none;align-items:center;justify-content:center;padding:0 22px;border-radius:inherit;
+      background:radial-gradient(120% 80% at 50% 0%,#1d3a5f 0%,#0b0f17 60%,#05070b 100%)}
+    .sub-gate.show{display:flex}
+    .sub-card{width:100%;max-width:310px;text-align:center;color:#fff;font-family:-apple-system,system-ui,sans-serif}
+    .sub-ic{width:66px;height:66px;border-radius:50%;margin:0 auto 16px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#37aee2,#1e96c8)}
+    .sub-title{font-size:21px;font-weight:700;letter-spacing:-.3px}
+    .sub-text{font-size:14px;line-height:1.45;color:rgba(255,255,255,.65);margin:8px 0 18px}
+    .sub-btn{display:flex;align-items:center;justify-content:center;width:100%;border:0;border-radius:14px;padding:13px 14px;margin-top:8px;cursor:pointer;
+      font:600 15px -apple-system,system-ui,sans-serif;color:#fff;background:#2aabee}
+    .sub-btn.link{justify-content:space-between;background:rgba(255,255,255,.08)}
+    .sub-btn.link span{font-weight:500;color:#5ac8fa;font-size:14px}
+    .sub-btn:disabled{opacity:.6}
     .char-spinner{width:22px;height:22px;border-radius:50%;border:2.5px solid rgba(255,255,255,.2);border-top-color:#fff;animation:charSpin .8s linear infinite}
     @keyframes charSpin{to{transform:rotate(360deg)}}
   `;
@@ -158,8 +170,48 @@
   }
   function refresh() {
     if (!token) return Promise.resolve(null);
-    return api('/api/phone/profile').then((p) => { applyProfile(p); return p; }).catch((e) => { console.warn('[characters] profile failed', e); return null; });
+    return api('/api/phone/profile').then((p) => { hideSubGate(); applyProfile(p); return p; }).catch((e) => {
+      if (e && e.code === 'subscription_required') showSubGate(e.missing || []);
+      else console.warn('[characters] profile failed', e);
+      return null;
+    });
   }
+
+  // ── Обязательная подписка на канал/группу проекта ─────────────
+  let subEl = null;
+  function openTgLink(url) {
+    try { const tg = window.Telegram && window.Telegram.WebApp; if (tg && tg.openTelegramLink && /^https:\/\/t\.me\//.test(url)) { tg.openTelegramLink(url); return; } } catch (e) { /* noop */ }
+    window.open(url, '_blank', 'noopener');
+  }
+  function showSubGate(missing) {
+    const host = document.getElementById('phone') || document.body;
+    if (!subEl) {
+      subEl = document.createElement('div');
+      subEl.className = 'sub-gate';
+      host.appendChild(subEl);
+      subEl.addEventListener('click', (e) => {
+        const link = e.target.closest('[data-sub-url]');
+        if (link) { openTgLink(link.dataset.subUrl); return; }
+        const re = e.target.closest('[data-sub-recheck]');
+        if (re && !re.disabled) {
+          re.disabled = true; re.textContent = 'Проверяем…';
+          api('/api/phone/subscription?recheck=1').then((r) => {
+            if (r.ok) window.location.reload();
+            else { showSubGate(r.missing || []); }
+          }).catch(() => { re.disabled = false; re.textContent = 'Я подписался'; });
+        }
+      });
+    }
+    subEl.innerHTML = `<div class="sub-card">
+      <div class="sub-ic"><svg width="30" height="30" viewBox="0 0 24 24" fill="none"><path d="M21.5 4.5L2.8 11.7c-.9.4-.9 1.2 0 1.5l4.7 1.5 1.8 5.6c.2.6.6.7 1.1.3l2.7-2.2 4.9 3.6c.7.4 1.2.2 1.4-.7l3-14.2c.3-1.1-.4-1.6-1.2-1.3z" fill="#fff"/></svg></div>
+      <div class="sub-title">Подпишитесь, чтобы продолжить</div>
+      <div class="sub-text">Cotphone доступен участникам проекта COTTAVEN. Подпишитесь и нажмите «Я подписался».</div>
+      ${missing.map((m) => `<button class="sub-btn link" data-sub-url="${esc(m.url)}">${esc(m.title)}<span>Открыть</span></button>`).join('')}
+      <button class="sub-btn" data-sub-recheck>Я подписался</button>
+    </div>`;
+    subEl.classList.add('show');
+  }
+  function hideSubGate() { if (subEl) subEl.classList.remove('show'); }
 
   /** Переключить телефон на другого персонажа: анимация → сервер → перезагрузка телефона. */
   function switchTo(id) {

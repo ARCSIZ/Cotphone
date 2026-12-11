@@ -4,6 +4,7 @@ const { query, pool } = require('../db/pool');
 const { payoutFaction } = require('../factionPayroll');
 const { sendTelegramMessage } = require('../notifications');
 
+const limits = require('../limits');
 const router = express.Router();
 router.use(requireAuth);
 
@@ -35,6 +36,20 @@ async function hasApprovedCharacter(userId) {
 }
 
 /** Моя живая заявка/фракция (любой статус, кроме давно удалённых). */
+async function getMyMemberships(userId) {
+  const { rows } = await query(
+    `SELECT m.id AS member_id, m.role, m.salary_amount, m.salary_interval_days,
+            m.salary_debt, m.next_pay_at, m.last_paid_at, m.joined_at,
+            f.id AS faction_id, f.name, f.description, f.avatar_url,
+            f.balance, f.owner_id
+     FROM faction_members m
+     JOIN factions f ON f.id = m.faction_id AND f.status = 'approved'
+     WHERE m.user_id = $1
+     ORDER BY (m.role = 'owner') DESC, m.joined_at ASC`,
+    [userId]
+  );
+  return rows;
+}
 async function getMyFactionApplication(userId) {
   const { rows } = await query(
     `SELECT f.id, f.name, f.description, f.avatar_url, f.owner_id, f.status,
@@ -96,14 +111,10 @@ router.post('/', async (req, res) => {
       return res.status(403).json({ error: 'character_required' });
     }
 
-    // Игрок, уже состоящий участником (member) в чужой фракции, не может
-    // создать свою — иначе он окажется одновременно в двух фракциях.
-    const existingMembership = await query(
-      'SELECT 1 FROM faction_members WHERE user_id = $1',
-      [req.user.uid]
-    );
-    if (existingMembership.rows.length > 0) {
-      return res.status(409).json({ error: 'already_in_another_faction' });
+    // Владеть: 1 фракция на персонажа (индекс idx_factions_owner_live) и не
+    // больше 2 на весь аккаунт. Членство в чужих фракциях этому не мешает.
+    if ((await limits.factionsOwnedByAccount(req.user.uid)) >= limits.FACTION_OWN_PER_ACCOUNT) {
+      return res.status(409).json({ error: 'faction_limit_account', limit: limits.FACTION_OWN_PER_ACCOUNT });
     }
 
     try {
@@ -156,17 +167,21 @@ router.get('/', async (req, res) => {
 /** GET /api/factions/mine — моя заявка (если подавал) + моё членство */
 router.get('/mine', async (req, res) => {
   try {
+    // Персонаж владеет максимум 1 фракцией и при этом может состоять в других
+    // (до limits.FACTION_MEMBER_PER_CHARACTER); аккаунт владеет максимум 2.
     const application = await getMyFactionApplication(req.user.uid);
-    const membership = await getMyMembership(req.user.uid);
-    // Отклонённая заявка не мешает подать новую — блокируют только живая заявка
-    // на рассмотрении, уже одобренная фракция у этого владельца, или членство
-    // (в т.ч. рядовое) в чужой фракции — один игрок не может быть в двух сразу.
-    const blocksNew = (application && application.status !== 'rejected') ||
-                      !!membership;
+    const memberships = await getMyMemberships(req.user.uid);
+    const wanted = parseInt(req.query.id, 10);
+    const membership = memberships.find((m) => m.faction_id === wanted) || memberships[0] || null;
+    const ownsLive = !!(application && application.status !== 'rejected');
+    const accountOwned = await limits.factionsOwnedByAccount(req.user.uid);
     return res.json({
       application,
       membership,
-      canCreate: !blocksNew,
+      memberships: memberships.map((m) => ({ faction_id: m.faction_id, name: m.name, role: m.role, avatar_url: m.avatar_url })),
+      accountOwned,
+      accountOwnLimit: limits.FACTION_OWN_PER_ACCOUNT,
+      canCreate: !ownsLive && accountOwned < limits.FACTION_OWN_PER_ACCOUNT,
     });
   } catch (e) {
     console.error('[factions/mine] error:', e);
@@ -220,14 +235,8 @@ router.post('/invites/:id/accept', async (req, res) => {
       [invite.faction_id, req.user.uid]
     );
     if (already.rows.length === 0) {
-      // Не даём принять приглашение, если игрок тем временем уже вступил
-      // в ДРУГУЮ фракцию (например, принял более раннее приглашение).
-      const elsewhere = await query(
-        'SELECT 1 FROM faction_members WHERE user_id = $1 AND faction_id != $2',
-        [req.user.uid, invite.faction_id]
-      );
-      if (elsewhere.rows.length > 0) {
-        return res.status(409).json({ error: 'already_in_another_faction' });
+      if ((await limits.factionMemberships(req.user.uid)) >= limits.FACTION_MEMBER_PER_CHARACTER) {
+        return res.status(409).json({ error: 'faction_member_limit', limit: limits.FACTION_MEMBER_PER_CHARACTER });
       }
       try {
         await query(
@@ -414,11 +423,8 @@ router.post('/:id(\\d+)/invite', async (req, res) => {
     if (member.rows.length > 0) return res.status(409).json({ error: 'already_member' });
     // Не тратим приглашение на игрока, который уже состоит в ДРУГОЙ фракции —
     // accept всё равно защитит, но лучше дать понятную ошибку сразу.
-    const elsewhere = await query(
-      'SELECT 1 FROM faction_members WHERE user_id = $1',
-      [userId]
-    );
-    if (elsewhere.rows.length > 0) {
+    const full = (await limits.factionMemberships(userId)) >= limits.FACTION_MEMBER_PER_CHARACTER;
+    if (full) {
       return res.status(409).json({ error: 'user_in_another_faction' });
     }
 

@@ -183,7 +183,7 @@ CREATE INDEX IF NOT EXISTS idx_insta_follows_followee ON insta_follows(followee_
 -- ============================================================
 CREATE TABLE IF NOT EXISTS wallets (
   user_id        BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  usd_balance    NUMERIC(18,2) NOT NULL DEFAULT 1000.00,  -- стартовый баланс $1000
+  usd_balance    NUMERIC(18,2) NOT NULL DEFAULT 4500.00,  -- стартовый капитал персонажа $4500
   stars_balance  BIGINT NOT NULL DEFAULT 0,               -- баланс Telegram Stars (для покупки подарков/NFT)
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -850,3 +850,41 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS owner_user_id BIGINT REFERENCES users
 CREATE INDEX IF NOT EXISTS idx_users_owner ON users(owner_user_id) WHERE owner_user_id IS NOT NULL;
 ALTER TABLE gov_applications ADD COLUMN IF NOT EXISTS persona_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_gov_apps_persona ON gov_applications(persona_user_id) WHERE persona_user_id IS NOT NULL;
+
+-- ═══ Этап 2: лимиты по персонажам ═══
+-- До 2 бизнесов на персонажа, владелец фракции может состоять в чужих:
+-- уникальные индексы «один на игрока» заменены проверками в src/limits.js.
+DROP INDEX IF EXISTS idx_business_members_one_per_user;
+DROP INDEX IF EXISTS idx_businesses_owner_live;
+DROP INDEX IF EXISTS idx_faction_members_one_per_user;
+-- Стартовый капитал каждого персонажа — $4500.
+ALTER TABLE wallets ALTER COLUMN usd_balance SET DEFAULT 4500.00;
+
+-- ═══ Промокоды (src/routes/promo.js) ═══
+-- Код — фраза в верхнем регистре («PROMO2027»). Одна активация на аккаунт.
+CREATE TABLE IF NOT EXISTS promo_codes (
+  id                   BIGSERIAL PRIMARY KEY,
+  code                 TEXT NOT NULL UNIQUE,
+  reward_usd           NUMERIC(18,2) NOT NULL DEFAULT 0,
+  reward_stars         BIGINT NOT NULL DEFAULT 0,
+  max_uses             INTEGER,                         -- NULL = без лимита
+  used_count           INTEGER NOT NULL DEFAULT 0,
+  starts_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at           TIMESTAMPTZ,                     -- NULL = бессрочно
+  min_account_age_days INTEGER NOT NULL DEFAULT 0,
+  active               BOOLEAN NOT NULL DEFAULT TRUE,
+  created_by           BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS promo_redemptions (
+  id              BIGSERIAL PRIMARY KEY,
+  code_id         BIGINT NOT NULL REFERENCES promo_codes(id) ON DELETE CASCADE,
+  account_id      BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  persona_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  reward_usd      NUMERIC(18,2) NOT NULL DEFAULT 0,
+  reward_stars    BIGINT NOT NULL DEFAULT 0,
+  revoked_at      TIMESTAMPTZ,
+  revoked_by      BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (code_id, account_id)
+);

@@ -236,7 +236,7 @@ await deliver({ userId, category: 'money', app: 'wallet', title: 'Зарплат
 ```
 
 API телефона (`/api/phone`, нужен Bearer-токен): `GET /notifications`, `POST /notifications/read`, `POST /notifications/clear`,
-`GET/PATCH /profile` (Cotphone ID: активный персонаж, почта `@icloud.rp`, настройки бота).
+`GET/PATCH /profile` (Cotphone ID: активный персонаж, почта `@cotcloud`, настройки бота).
 
 ## Локальный запуск
 

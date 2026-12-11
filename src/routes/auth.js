@@ -77,9 +77,9 @@ router.post('/telegram', async (req, res) => {
       return res.status(403).json({ error: 'banned', reason: user.ban_reason || null });
     }
 
-    // Гарантируем существование wallet со стартовым балансом $1000 (только при первом создании)
+    // Гарантируем существование wallet со стартовым балансом $4500 (стартовый капитал персонажа) (только при первом создании)
     await query(
-      `INSERT INTO wallets (user_id, usd_balance) VALUES ($1, 1000.00)
+      `INSERT INTO wallets (user_id, usd_balance) VALUES ($1, 4500.00)
        ON CONFLICT (user_id) DO NOTHING`,
       [user.id]
     );

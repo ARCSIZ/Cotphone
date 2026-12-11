@@ -12,7 +12,7 @@ const personas = require('../personas');
 const router = express.Router();
 router.use(requireAuth);
 
-const EMAIL_DOMAIN = 'icloud.rp';
+const EMAIL_DOMAIN = 'cotcloud';
 const EMAIL_LOCAL_RE = /^[a-z0-9](?:[a-z0-9._]{1,28})[a-z0-9]$/;
 const KEEP_DAYS = 30;
 
@@ -110,6 +110,23 @@ async function loadProfile(accountId) {
     botSilent: !!acc.bot_silent,
   };
 }
+
+/**
+ * GET /api/phone/subscription?recheck=1 — статус обязательной подписки
+ * (кнопка «Я подписался» на экране-заглушке телефона).
+ */
+router.get('/subscription', async (req, res) => {
+  try {
+    const sub = require('../subscription');
+    const tg = await query('SELECT tg_id FROM users WHERE id = $1', [req.user.accountId]);
+    const tgId = tg.rows[0] && tg.rows[0].tg_id;
+    if (req.query.recheck) sub.forget(tgId);
+    return res.json(await sub.check(tgId));
+  } catch (e) {
+    console.error('[phone/subscription] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
 
 /** GET /api/phone/profile */
 router.get('/profile', async (req, res) => {

@@ -7515,7 +7515,8 @@ App.adminPanelApp = function() {
     currentView = view;
     document.querySelectorAll('.view').forEach(v => v.style.display = 'none');
     document.getElementById('view-' + view).style.display = 'block';
-    document.getElementById('navViewTitle').textContent = VIEW_TITLES[view] || 'Админ';
+    const extra = window.AdminViews && window.AdminViews[view];
+    document.getElementById('navViewTitle').textContent = VIEW_TITLES[view] || (extra && extra.title) || 'Админ';
     document.querySelectorAll('.side-menu-item').forEach(item => {
       item.classList.toggle('active', item.dataset.view === view);
     });
@@ -7529,7 +7530,12 @@ App.adminPanelApp = function() {
     else if(view === 'darknet') renderDarknetListings();
     else if(view === 'log') renderLog();
     else if(view === 'maintenance') loadMaintenanceView();
+    else if(extra && extra.render) extra.render();
   }
+  // Доп. разделы админки (admin-extra.js: промокоды, почта, переписки, форум)
+  window.__adminSwitchView = switchView;
+  window.__adminApi = apiRequest;
+  window.__adminPerms = () => MY_PERMS;
 
   // ── Тех. работы ────────────────────────────────────────────────
   // Доступно только тех. админу и владельцам (тот же набор ролей, что и
@@ -7747,11 +7753,20 @@ App.adminPanelApp = function() {
         <div class="money-presets">
           ${MONEY_PRESETS.map(v => `<button class="money-preset-btn ${v<0?'neg':''}" data-preset="${v}">${v>0?'+':''}${v}</button>`).join('')}
         </div>
+        <select id="moneyCharSelect" class="log-filter-select" style="width:100%;margin-top:10px;"><option value="">Загрузка персонажей…</option></select>
         <div class="inline-form">
           <input type="number" id="moneyAmountInput" placeholder="Сумма, например 100 или -50" inputmode="decimal">
           <button id="moneyApplyBtn">Применить</button>
         </div>`;
       const amountInput = document.getElementById('moneyAmountInput');
+      // Деньги идут в кошелёк выбранного персонажа (у каждого свой телефон)
+      const charSel = document.getElementById('moneyCharSelect');
+      apiRequest(`/api/admin/users/${userId}/characters`).then(d => {
+        const list = (d.characters || []).filter(c => c.personaUserId);
+        charSel.innerHTML = list.length
+          ? list.map(c => `<option value="${c.personaUserId}">${escapeHtml(c.fullName)} · $${Number(c.balance||0).toFixed(2)}${(c.businesses||[]).length ? ' · бизнесов: ' + c.businesses.length : ''}</option>`).join('')
+          : '<option value="">Нет одобренных персонажей — кошелёк аккаунта</option>';
+      }).catch(() => { charSel.innerHTML = '<option value="">Кошелёк аккаунта</option>'; });
       moneyZone.querySelectorAll('[data-preset]').forEach(btn => {
 
         btn.addEventListener('click', () => { amountInput.value = btn.dataset.preset; amountInput.focus(); });
@@ -7765,7 +7780,10 @@ App.adminPanelApp = function() {
         if(btn.disabled) return;
         btn.disabled = true;
         try{
-          const res = await apiRequest(`/api/admin/users/${userId}/adjust-balance`, { method:'POST', body:{ amount } });
+          const pick = document.getElementById('moneyCharSelect');
+          const personaUserId = pick && pick.value ? parseInt(pick.value, 10) : undefined;
+          const res = await apiRequest(`/api/admin/users/${userId}/adjust-balance`, { method:'POST', body:{ amount, personaUserId } });
+          if (pick && pick.selectedOptions[0]) pick.selectedOptions[0].textContent = pick.selectedOptions[0].textContent.replace(/\$[\d.,]+/, '$' + Number(res.newBalance).toFixed(2));
           showToast(amount > 0 ? `Начислено $${amount}` : `Списано $${Math.abs(amount)}`);
           p.usd_balance = res.newBalance;
           document.getElementById('playerSheetBalance').textContent = '$' + Number(res.newBalance).toFixed(2);
@@ -9565,7 +9583,9 @@ App.adminPanelApp = function() {
   function closeMenu(){ sideMenu.classList.remove('open'); sideOverlay.classList.remove('open'); }
   menuBtn.addEventListener('click', openMenu);
   sideOverlay.addEventListener('click', closeMenu);
+  window.__adminCloseMenu = closeMenu;
   document.querySelectorAll('.side-menu-item').forEach(item => {
+    if(item.dataset.extra) return; // свои обработчики в admin-extra.js
     item.addEventListener('click', () => {
       switchView(item.dataset.view);
       closeMenu();
@@ -9721,8 +9741,8 @@ App.usaGovCharacterApp = function() {
     }catch(e){
       console.error(e);
       inviteGateBusy = false;
-      if(action === 'accept' && e?.data?.error === 'already_in_another_faction'){
-        showToast('Вы уже состоите в другой фракции — сначала выйдите из неё');
+      if(action === 'accept' && (e?.data?.error === 'already_in_another_faction' || e?.data?.error === 'faction_member_limit')){
+        showToast('Персонаж уже состоит в 3 фракциях — это максимум');
       } else {
         showToast(action === 'accept' ? 'Не удалось принять приглашение' : 'Не удалось отклонить');
       }
@@ -11029,7 +11049,7 @@ App.usaGovCharacterApp = function() {
     let mine = null, catalog = [];
     try{
       const results = await Promise.all([
-        apiRequest('/api/factions/mine'),
+        apiRequest('/api/factions/mine' + (window.__fxSelected ? '?id=' + window.__fxSelected : '')),
         apiRequest('/api/factions').then(d => d.factions || []).catch(() => []),
       ]);
       mine = results[0];
@@ -11042,6 +11062,12 @@ App.usaGovCharacterApp = function() {
 
     let html = '';
 
+    if(mine && mine.memberships && mine.memberships.length > 1){
+      // Владелец фракции может состоять и в других — переключатель между ними
+      html += '<div class="multi-switch">' + mine.memberships.map(m =>
+        `<button class="multi-chip${mine.membership && m.faction_id === mine.membership.faction_id ? ' active' : ''}" data-fx-pick="${m.faction_id}">${escapeHtml(m.name)}${m.role === 'owner' ? ' <span>владелец</span>' : ''}</button>`
+      ).join('') + '</div>';
+    }
     if(mine && mine.membership && mine.membership.faction_id){
       html += '<div id="fxManageZone"><div class="fx-loading">Загрузка фракции…</div></div>';
     }
@@ -11114,6 +11140,10 @@ App.usaGovCharacterApp = function() {
     body.innerHTML = html;
 
     bindCreateForm(body);
+    body.querySelectorAll('[data-fx-pick]').forEach(b => b.addEventListener('click', () => {
+      window.__fxSelected = parseInt(b.getAttribute('data-fx-pick'), 10);
+      renderFactions();
+    }));
 
     if(mine && mine.membership && mine.membership.faction_id){
       loadAndRenderMyFaction(mine.membership);
@@ -11220,7 +11250,8 @@ App.usaGovCharacterApp = function() {
         const map = {
           character_required: 'Нужен одобренный персонаж',
           name_taken: 'Такое название уже занято',
-          already_own_faction: 'У вас уже есть фракция',
+          already_own_faction: 'У этого персонажа уже есть своя фракция',
+          faction_limit_account: 'На аккаунте уже 2 фракции — это максимум на всех персонажей',
           already_in_another_faction: 'Вы уже состоите в другой фракции — сначала выйдите из неё',
           group_url_required: 'Ссылка на группу обязательна',
           invalid_group_url: 'Некорректная ссылка на группу',
@@ -11501,7 +11532,7 @@ App.usaGovCharacterApp = function() {
                   showToast('Приглашение отправлено');
                 }catch(e){
                   console.error(e);
-                  const map = { invite_already_sent: 'Приглашение уже отправлено', already_member: 'Уже состоит во фракции', target_has_no_character: 'У игрока нет одобренного персонажа', user_in_another_faction: 'Игрок уже состоит в другой фракции' };
+                  const map = { invite_already_sent: 'Приглашение уже отправлено', already_member: 'Уже состоит во фракции', target_has_no_character: 'У игрока нет одобренного персонажа', user_in_another_faction: 'Игрок уже состоит в 3 фракциях — это максимум' };
                   showToast(map[e?.data?.error] || 'Не удалось отправить приглашение');
                   ibtn.disabled = false;
                   ibtn.textContent = 'Пригласить';
@@ -12081,7 +12112,7 @@ App.forbesApp = function() {
       : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 12a4.4 4.4 0 1 0-4.4-4.4A4.4 4.4 0 0 0 12 12zm0 2.2c-3.3 0-8.8 1.66-8.8 4.95V21h17.6v-1.85c0-3.29-5.5-4.95-8.8-4.95z" fill="currentColor"/></svg>`;
     const avatarCls = u.hasCharacter ? '' : 'no-char';
 
-    const usernameLine = u.username && ('@' + u.username) !== u.displayName ? '@' + escapeHtml(u.username) : '';
+    const usernameLine = u.username && ('@' + u.username) !== u.displayName ? 'владелец @' + escapeHtml(u.username) : '';
     const subLine = u.hasCharacter
       ? (u.passportNumber ? 'Паспорт #' + u.passportNumber + (usernameLine ? ' · ' + usernameLine : '') : usernameLine)
       : usernameLine;
@@ -12213,7 +12244,56 @@ App.forbesApp = function() {
   let top10ReqToken = 0;
   let top10InFlight = false;
 
+  // ── Вкладки: Люди / Фракции / Бизнесы ──────────────────────────
+  let forbesTab = 'people';
+  const orgCache = {};
+  function orgRowHtml(o){
+    const initials = (o.name || '?').slice(0,2).toUpperCase();
+    const av = o.avatarUrl ? `<img src="${escapeAttrUrl(o.avatarUrl)}" alt="" onerror="this.parentElement.textContent=${jsAttrStr(initials)};">` : escapeHtml(initials);
+    const owner = [o.ownerCharacter ? escapeHtml(o.ownerCharacter) : null, o.ownerUsername ? '@' + escapeHtml(o.ownerUsername) : null].filter(Boolean).join(' · ');
+    const rankCls = o.rank === 1 ? ' top1' : o.rank === 2 ? ' top2' : o.rank === 3 ? ' top3' : '';
+    return `<div class="rank-row org-row${rankCls}">
+      <div class="rank-num">${o.rank}</div>
+      <div class="rank-avatar">${av}</div>
+      <div class="rank-info"><div class="rank-name">${escapeHtml(o.name)}</div>
+        <div class="rank-sub">${owner ? 'Владелец: ' + owner + ' · ' : ''}${o.members} уч.</div></div>
+      <div class="rank-value"><div class="rank-usd">${fmtUsd(o.balance)}</div><div class="rank-usd-sub">${forbesTab === 'factions' ? 'казна' : 'касса'}</div></div>
+    </div>`;
+  }
+  async function fetchOrgs(kind){
+    if (!AUTH_TOKEN) { const ok = await ensureAuth(); if (!ok) return; }
+    const scroll = document.getElementById('listScroll');
+    if (!orgCache[kind]) renderSkeleton();
+    try {
+      const r = await fetch(API_BASE + '/api/wallet/forbes-orgs?kind=' + kind, { headers:{ 'Authorization':'Bearer '+AUTH_TOKEN } });
+      if (!r.ok) throw new Error('http_' + r.status);
+      const d = await r.json();
+      orgCache[kind] = d.top || [];
+    } catch(e) {
+      if (forbesTab !== kind) return;
+      if (!orgCache[kind]) { scroll.innerHTML = ''; document.getElementById('errorHint').classList.add('visible'); }
+      return;
+    }
+    if (forbesTab !== kind) return;
+    document.getElementById('errorHint').classList.remove('visible');
+    const list = orgCache[kind];
+    document.getElementById('emptyHint').classList.toggle('visible', list.length === 0);
+    scroll.innerHTML = list.map(orgRowHtml).join('');
+  }
+  document.querySelectorAll('[data-forbes-tab]').forEach(btn => btn.addEventListener('click', () => {
+    const tab = btn.getAttribute('data-forbes-tab');
+    if (tab === forbesTab) return;
+    forbesTab = tab;
+    document.querySelectorAll('[data-forbes-tab]').forEach(b => b.classList.toggle('active', b === btn));
+    const scroll = document.getElementById('listScroll');
+    scroll.innerHTML = '';
+    document.getElementById('emptyHint').classList.remove('visible');
+    if (tab === 'people') { lastRenderedKey = null; firstLoadDone = false; fetchTop10(); }
+    else fetchOrgs(tab);
+  }));
+
   async function fetchTop10() {
+    if (forbesTab !== 'people') { fetchOrgs(forbesTab); return; }
     if (top10InFlight) return; // уже грузим — не плодим параллельные запросы
     if (!AUTH_TOKEN) {
       const ok = await ensureAuth();
@@ -12227,7 +12307,7 @@ App.forbesApp = function() {
       const r = await fetch(API_BASE + '/api/wallet/forbes-top10', {
         headers:{ 'Authorization':'Bearer '+AUTH_TOKEN }
       });
-      if (myToken !== top10ReqToken) return; // устарело — есть более новый запрос
+      if (myToken !== top10ReqToken || forbesTab !== 'people') return; // устарело — есть более новый запрос или другая вкладка
       if (r.status === 401) {
         AUTH_TOKEN = null;
         sessionStorage.removeItem('authToken');
@@ -12831,8 +12911,8 @@ App.businessApp = function() {
     }catch(e){
       console.error(e);
       inviteGateBusy = false;
-      if(action === 'accept' && e?.data?.error === 'already_in_another_business'){
-        showToast('Вы уже состоите в другом бизнесе — сначала выйдите из него');
+      if(action === 'accept' && (e?.data?.error === 'already_in_another_business' || e?.data?.error === 'business_limit')){
+        showToast('У персонажа уже 2 бизнеса — это максимум');
       } else {
         showToast(action === 'accept' ? 'Не удалось принять приглашение' : 'Не удалось отклонить');
       }
@@ -13244,7 +13324,7 @@ App.businessApp = function() {
     let mine = null;
     try{
       if (!AUTH_TOKEN) { const ok = await ensureAuth(); if (!ok) return; }
-      mine = await apiGet('/api/business/mine');
+      mine = await apiGet('/api/business/mine' + (window.__bizSelected ? '?id=' + window.__bizSelected : ''));
     }catch(e){
       console.error('renderMine failed', e);
       if(e && e.status === 403 && e.data){
@@ -13257,6 +13337,12 @@ App.businessApp = function() {
 
     let html = '';
 
+    if(mine && mine.memberships && mine.memberships.length > 1){
+      // До 2 бизнесов на персонажа — переключатель между ними
+      html += '<div class="multi-switch">' + mine.memberships.map(m =>
+        `<button class="multi-chip${mine.membership && m.business_id === mine.membership.business_id ? ' active' : ''}" data-biz-pick="${m.business_id}">${escapeHtml(m.name)}${m.role === 'owner' ? ' <span>владелец</span>' : ''}</button>`
+      ).join('') + '</div>';
+    }
     if(mine && mine.membership){
       html += '<div id="mineManageZone"><div class="biz-loading">Загрузка бизнеса…</div></div>';
     }
@@ -13293,6 +13379,10 @@ App.businessApp = function() {
 
     body.innerHTML = html;
     bindCreateForm(body);
+    body.querySelectorAll('[data-biz-pick]').forEach(b => b.addEventListener('click', () => {
+      window.__bizSelected = parseInt(b.getAttribute('data-biz-pick'), 10);
+      renderMine();
+    }));
 
     if(mine && mine.membership){
       loadAndRenderMyBusiness(mine.membership);
@@ -13424,6 +13514,7 @@ App.businessApp = function() {
           no_approved_character: 'Нужен одобренный персонаж',
           name_taken: 'Такое название уже занято',
           already_own_business: 'У вас уже есть бизнес',
+          business_limit: 'У персонажа уже 2 бизнеса (вместе с заявками) — это максимум',
           already_in_another_business: 'Вы уже состоите в другом бизнесе — сначала выйдите из него',
           group_url_required: 'Ссылка на группу обязательна',
           invalid_group_url: 'Некорректная ссылка на группу',
@@ -13691,7 +13782,7 @@ App.businessApp = function() {
                   showToast('Приглашение отправлено');
                 }catch(e){
                   console.error(e);
-                  const map = { invite_already_sent: 'Приглашение уже отправлено', already_member: 'Уже состоит в бизнесе', user_in_another_business: 'Игрок уже состоит в другом бизнесе' };
+                  const map = { invite_already_sent: 'Приглашение уже отправлено', already_member: 'Уже состоит в бизнесе', user_in_another_business: 'У игрока уже 2 бизнеса — это максимум' };
                   showToast(map[e?.data?.error] || 'Не удалось отправить приглашение');
                   ibtn.disabled = false;
                   ibtn.textContent = 'Позвать';
