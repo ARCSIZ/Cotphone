@@ -4951,7 +4951,7 @@ App.instagramApp = function() {
       '<div class="post-actions">' +
         '<div class="pa-btn' + (p.liked_by_me ? ' liked' : '') + '" data-action="like" data-pid="' + p.id + '">' + (p.liked_by_me ? SVG_HEART_FILLED : SVG_HEART_OUTLINE) + '</div>' +
         '<div class="pa-btn" data-action="comment" data-pid="' + p.id + '">' + SVG_COMMENT + '</div>' +
-        '<div class="pa-btn" data-action="share">' + SVG_SHARE + '</div>' +
+        '<div class="pa-btn" data-action="share" data-pid="' + p.id + '">' + SVG_SHARE + '</div>' +
       '</div>' +
       '<div class="post-likes" data-role="likes">Нравится: ' + fmtCount(p.like_count) + '</div>' +
       '<div class="post-views" data-role="views">' + fmtViews(p.view_count) + '</div>' +
@@ -5147,7 +5147,7 @@ App.instagramApp = function() {
     }
     if(action === 'like' && post){ toggleLike(post, false); return; }
     if(action === 'comment' && post){ openPostDetail(post); return; }
-    if(action === 'share'){ toast('Отправка недоступна'); return; }
+    if(action === 'share'){ if(window.IGX_share && post){ window.IGX_share(post); } return; }
     if(action === 'cap-more'){
       const capEl = el.closest('.post-caption');
       const card = el.closest('.post-card');
@@ -5973,6 +5973,12 @@ App.instagramApp = function() {
       else if(baseTab === 'profile' && overlayStack.length === 0) loadMyPosts(true);
     }
   });
+  // Мост для instagram-plus.js (Direct, «поделиться»)
+  window.IGX = {
+    api: apiRequest, toast, openUserProfile, findPost, escapeHtml,
+    get me(){ return myProfile; }, get currentUserId(){ return currentUserId; },
+  };
+  window.dispatchEvent(new Event('igx-ready'));
 };
 
 App.darknetApp = function() {

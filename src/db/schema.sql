@@ -963,3 +963,23 @@ CREATE TABLE IF NOT EXISTS tg_message_log (
 CREATE INDEX IF NOT EXISTS idx_tg_message_log_created ON tg_message_log(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_tg_message_log_chat ON tg_message_log(chat_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_tg_message_log_actor ON tg_message_log(actor_id, created_at DESC);
+
+-- ═══ Instagram Direct (личные сообщения) ═══
+CREATE TABLE IF NOT EXISTS insta_dm_threads (
+  id         BIGSERIAL PRIMARY KEY,
+  user_a     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_b     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_a, user_b)
+);
+CREATE TABLE IF NOT EXISTS insta_dm_messages (
+  id         BIGSERIAL PRIMARY KEY,
+  thread_id  BIGINT NOT NULL REFERENCES insta_dm_threads(id) ON DELETE CASCADE,
+  sender_id  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text       TEXT,
+  post_id    BIGINT REFERENCES insta_posts(id) ON DELETE SET NULL,  -- поделились публикацией
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  read_at    TIMESTAMPTZ,
+  deleted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_insta_dm_messages_thread ON insta_dm_messages(thread_id, id);

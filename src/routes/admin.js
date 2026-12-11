@@ -1915,4 +1915,29 @@ router.post('/tg-messages/:id/delete', async (req, res) => {
   }
 });
 
+
+/** Instagram Direct: последние сообщения (включая удалённые) — для разбора жалоб. */
+router.get('/ig-dm', async (req, res) => {
+  const params = [];
+  let where = '';
+  if (req.query.q) { params.push('%' + String(req.query.q).slice(0, 100) + '%'); where = `WHERE m.text ILIKE $1 OR s.handle ILIKE $1 OR r.handle ILIKE $1`; }
+  try {
+    const { rows } = await query(
+      `SELECT m.id, m.thread_id, m.text, m.post_id, m.created_at, m.deleted_at,
+              s.handle AS sender_handle, r.handle AS recipient_handle
+       FROM insta_dm_messages m
+       JOIN insta_dm_threads t ON t.id = m.thread_id
+       LEFT JOIN insta_profiles s ON s.user_id = m.sender_id
+       LEFT JOIN insta_profiles r ON r.user_id = CASE WHEN t.user_a = m.sender_id THEN t.user_b ELSE t.user_a END
+       ${where}
+       ORDER BY m.id DESC LIMIT 200`,
+      params
+    );
+    return res.json({ messages: rows });
+  } catch (e) {
+    console.error('[admin/ig-dm] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
 module.exports = router;
