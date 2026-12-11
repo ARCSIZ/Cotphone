@@ -46,7 +46,7 @@
   const PAD = `body{padding-top:${SAFE_TOP}px!important;box-sizing:border-box}`;
   const SHIFT = `body{position:relative!important;top:${SAFE_TOP}px!important;height:calc(100% - ${SAFE_TOP}px)!important}`;
   const SAFE_CSS = {
-    gov: PAD, admin: `body{padding-top:${SAFE_TOP - 8}px!important;box-sizing:border-box}`, trading: PAD,
+    gov: PAD, admin: `body{padding-top:${SAFE_TOP - 8}px!important;box-sizing:border-box}.side-menu{padding-top:${SAFE_TOP + 6}px!important}`, trading: PAD,
     darknet: SHIFT, vpn: SHIFT, forbes: SHIFT, map: SHIFT, business: SHIFT,
   };
   function appOf(frame) {

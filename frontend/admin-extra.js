@@ -288,8 +288,8 @@
   // ════════════════════════════════════════════════════════════
   let dnTab = 'biz';
   async function renderDarknet() {
-    const el = root('darknet');
-    el.innerHTML = `<div class="hero-title">Даркнет</div><div class="hero-desc">Игроки видят только анонимные ники Ghost-XXXX. Здесь показан реальный персонаж и аккаунт.</div>
+    const el = root('dnforum');
+    el.innerHTML = `<div class="hero-title">Форум и бизнесы</div><div class="hero-desc">Даркнет. Игроки видят только анонимные ники Ghost-XXXX. Здесь показан реальный персонаж и аккаунт.</div>
       <div class="ax-chips">${[['biz', 'Криминальные бизнесы'], ['forum', 'Форум']].map(([k, l]) => `<button class="ax-chip${dnTab === k ? ' active' : ''}" data-tab="${k}">${l}</button>`).join('')}</div><div id="dnList"><div class="ax-empty">Загрузка…</div></div>`;
     el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { dnTab = b.dataset.tab; renderDarknet(); }));
     const list = el.querySelector('#dnList');
@@ -322,7 +322,7 @@
       }
     } catch (e) { list.innerHTML = '<div class="ax-empty">Не удалось загрузить</div>'; }
   }
-  register('darknet', 'Даркнет', renderDarknet, { icon: 'forum' });
+  register('dnforum', 'Форум и крим. бизнесы', renderDarknet, { icon: 'forum' });
 
   window.AdminExtra = { register, root, api, esc, fmtDate, toast, ICONS };
 })();
