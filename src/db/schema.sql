@@ -1044,3 +1044,52 @@ CREATE TABLE IF NOT EXISTS inventory_log (
   to_kind      TEXT, to_id BIGINT,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ═══ Даркнет: форум и криминальные бизнесы (src/routes/darknetPlus.js) ═══
+CREATE TABLE IF NOT EXISTS darknet_threads (
+  id           BIGSERIAL PRIMARY KEY,
+  author_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  category     TEXT NOT NULL DEFAULT 'other',
+  title        TEXT NOT NULL,
+  body         TEXT NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_post_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  locked       BOOLEAN NOT NULL DEFAULT FALSE,
+  deleted_at   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_darknet_threads_last ON darknet_threads(last_post_at DESC);
+CREATE TABLE IF NOT EXISTS darknet_posts (
+  id         BIGSERIAL PRIMARY KEY,
+  thread_id  BIGINT NOT NULL REFERENCES darknet_threads(id) ON DELETE CASCADE,
+  author_id  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body       TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_darknet_posts_thread ON darknet_posts(thread_id, id);
+CREATE TABLE IF NOT EXISTS darknet_forum_bans (
+  user_id    BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  banned_by  BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS crime_businesses (
+  id            BIGSERIAL PRIMARY KEY,
+  name          TEXT NOT NULL,
+  kind          TEXT NOT NULL DEFAULT '',
+  description   TEXT NOT NULL DEFAULT '',
+  owner_id      BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status        TEXT NOT NULL DEFAULT 'pending',   -- pending | approved | rejected
+  balance       NUMERIC(18,2) NOT NULL DEFAULT 0,
+  reject_reason TEXT,
+  reviewed_by   BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at   TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_crime_businesses_name_live ON crime_businesses(lower(name)) WHERE status IN ('pending', 'approved');
+CREATE TABLE IF NOT EXISTS crime_business_members (
+  business_id BIGINT NOT NULL REFERENCES crime_businesses(id) ON DELETE CASCADE,
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role        TEXT NOT NULL DEFAULT 'member',
+  joined_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (business_id, user_id)
+);

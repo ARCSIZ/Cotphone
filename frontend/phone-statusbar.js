@@ -47,7 +47,7 @@
   const SHIFT = `body{position:relative!important;top:${SAFE_TOP}px!important;height:calc(100% - ${SAFE_TOP}px)!important}`;
   const SAFE_CSS = {
     gov: PAD, admin: `body{padding-top:${SAFE_TOP - 8}px!important;box-sizing:border-box}`, trading: PAD,
-    darknet: SHIFT, vpn: SHIFT, forbes: SHIFT, map: SHIFT,
+    darknet: SHIFT, vpn: SHIFT, forbes: SHIFT, map: SHIFT, business: SHIFT,
   };
   function appOf(frame) {
     const c = frame.closest('.app-container');

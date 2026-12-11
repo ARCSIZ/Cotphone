@@ -283,6 +283,47 @@
   }
   register('items', 'Предметы', renderItems, { icon: 'items' });
 
+  // ════════════════════════════════════════════════════════════
+  // Даркнет: заявки на криминальные бизнесы + модерация форума
+  // ════════════════════════════════════════════════════════════
+  let dnTab = 'biz';
+  async function renderDarknet() {
+    const el = root('darknet');
+    el.innerHTML = `<div class="hero-title">Даркнет</div><div class="hero-desc">Игроки видят только анонимные ники Ghost-XXXX. Здесь показан реальный персонаж и аккаунт.</div>
+      <div class="ax-chips">${[['biz', 'Криминальные бизнесы'], ['forum', 'Форум']].map(([k, l]) => `<button class="ax-chip${dnTab === k ? ' active' : ''}" data-tab="${k}">${l}</button>`).join('')}</div><div id="dnList"><div class="ax-empty">Загрузка…</div></div>`;
+    el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { dnTab = b.dataset.tab; renderDarknet(); }));
+    const list = el.querySelector('#dnList');
+    const act = async (path, body) => { try { await api(path, { method: 'POST', body }); toast('Готово'); renderDarknet(); } catch (e) { toast(e && e.data && e.data.error === 'owner_business_limit' ? 'У владельца уже 2 бизнеса' : 'Не удалось'); } };
+    try {
+      if (dnTab === 'biz') {
+        const d = await api('/api/dn/admin/biz');
+        list.innerHTML = (d.businesses || []).map((b) => `<div class="ax-card" data-id="${b.id}"><div class="ax-row"><div class="ax-grow">
+          <div class="ax-title">${esc(b.name)} <span class="ax-pill ${b.status === 'approved' ? 'ok' : b.status === 'pending' ? 'warn' : 'bad'}">${({ approved: 'открыт', pending: 'заявка', rejected: 'отклонён' })[b.status] || b.status}</span></div>
+          <div class="ax-sub">${esc(b.kind)} · ${esc(b.owner_character || '?')}${b.owner_tg ? ' · @' + esc(b.owner_tg) : ''} · касса $${Number(b.balance).toLocaleString('en-US')} · ${fmtDate(b.created_at)}</div></div></div>
+          ${b.description ? `<div class="ax-body">${esc(b.description)}</div>` : ''}
+          ${b.status === 'pending' ? '<div class="ax-row" style="margin-top:10px;gap:8px"><button class="ax-btn pri" data-ok>Одобрить</button><button class="ax-btn red" data-no>Отклонить</button></div>' : ''}</div>`).join('') || '<div class="ax-empty">Заявок нет</div>';
+        list.querySelectorAll('[data-ok]').forEach((b) => b.addEventListener('click', () => { b.disabled = true; act('/api/dn/admin/biz/' + b.closest('[data-id]').dataset.id + '/approve'); }));
+        list.querySelectorAll('[data-no]').forEach((b) => b.addEventListener('click', () => { const r = prompt('Причина отказа'); if (r === null) return; act('/api/dn/admin/biz/' + b.closest('[data-id]').dataset.id + '/reject', { reason: r }); }));
+      } else {
+        const d = await api('/api/dn/admin/forum');
+        list.innerHTML = (d.threads || []).map((t) => `<div class="ax-card" data-id="${t.id}" data-author="${t.author_id}"><div class="ax-row"><div class="ax-grow">
+          <div class="ax-title">${esc(t.title)} ${t.deleted_at ? '<span class="ax-pill bad">удалена</span>' : t.locked ? '<span class="ax-pill warn">закрыта</span>' : ''}</div>
+          <div class="ax-sub">${esc(t.author_nick)} = ${esc(t.author_character || '?')}${t.author_tg ? ' · @' + esc(t.author_tg) : ''} · ответов ${t.replies} · ${fmtDate(t.created_at)}</div></div></div>
+          <div class="ax-body">${esc(t.body)}</div>
+          <div class="ax-row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="ax-btn" data-posts>Ответы</button>${t.deleted_at ? '' : `<button class="ax-btn" data-op="${t.locked ? 'unlock' : 'lock'}">${t.locked ? 'Открыть' : 'Закрыть'}</button><button class="ax-btn red" data-op="delete">Удалить</button>`}<button class="ax-btn red" data-ban>Бан на форуме</button></div><div data-postlist></div></div>`).join('') || '<div class="ax-empty">Тем нет</div>';
+        list.querySelectorAll('[data-op]').forEach((b) => b.addEventListener('click', () => act('/api/dn/admin/forum/' + b.closest('[data-id]').dataset.id + '/' + b.dataset.op)));
+        list.querySelectorAll('[data-ban]').forEach((b) => b.addEventListener('click', () => { if (confirm('Закрыть этому персонажу доступ к форуму?')) act('/api/dn/admin/forum/ban/' + b.closest('[data-id]').dataset.author); }));
+        list.querySelectorAll('[data-posts]').forEach((b) => b.addEventListener('click', async () => {
+          const card = b.closest('[data-id]'), box = card.querySelector('[data-postlist]');
+          const d2 = await api('/api/dn/admin/forum/' + card.dataset.id);
+          box.innerHTML = (d2.posts || []).map((p) => `<div class="ax-card" style="margin:8px 0 0" data-pid="${p.id}"><div class="ax-sub">${esc(p.author_nick)} = ${esc(p.author_character || '?')} · ${fmtDate(p.created_at)}${p.deleted_at ? ' <span class="ax-pill bad">удалён</span>' : ''}</div><div class="ax-body">${esc(p.body)}</div>${p.deleted_at ? '' : '<button class="ax-btn red" data-pdel style="margin-top:6px">Удалить ответ</button>'}</div>`).join('') || '<div class="ax-empty">Ответов нет</div>';
+          box.querySelectorAll('[data-pdel]').forEach((x) => x.addEventListener('click', () => act('/api/dn/admin/forum/posts/' + x.closest('[data-pid]').dataset.pid + '/delete')));
+        }));
+      }
+    } catch (e) { list.innerHTML = '<div class="ax-empty">Не удалось загрузить</div>'; }
+  }
+  register('darknet', 'Даркнет', renderDarknet, { icon: 'forum' });
+
   window.AdminExtra = { register, root, api, esc, fmtDate, toast, ICONS };
 })();
 

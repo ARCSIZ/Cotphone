@@ -52,7 +52,7 @@ const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 // Каждое приложение телефона (iframe) входит само — это ~10 запросов на одно открытие,
 // поэтому лимит щедрый: он защищает от перебора, а не от обычных перезаходов.
 app.use('/api/auth', rateLimit({ windowMs: 60 * 1000, max: 200, keyPrefix: 'auth' }));
-for (const prefix of ['/api/wallet', '/api/trading', '/api/treasury', '/api/darknet', '/api/business', '/api/factions', '/api/crime-factions', '/api/promo', '/api/mail', '/api/inventory']) {
+for (const prefix of ['/api/wallet', '/api/trading', '/api/treasury', '/api/darknet', '/api/business', '/api/factions', '/api/crime-factions', '/api/promo', '/api/mail', '/api/inventory', '/api/dn']) {
   app.use(prefix, rateLimit({ windowMs: 60 * 1000, max: 60, keyPrefix: 'money' + prefix, methods: WRITE_METHODS }));
 }
 // Общий лимит на остальные изменяющие запросы. /api/server (Lua-бот Roblox)
@@ -106,6 +106,8 @@ app.use('/api/phone', personaScope('soft'), require('./routes/phone'));
 app.use('/api/promo', require('./routes/promo'));
 app.use('/api/mail', personaScope('strict'), require('./routes/mail'));
 app.use('/api/inventory', personaScope('strict'), require('./routes/inventory'));
+// Админ-часть (/api/dn/admin) — от имени аккаунта, игровая — от имени персонажа
+app.use('/api/dn', (req, res, next) => { if (!req.path.startsWith('/admin')) req.personaScope = 'strict'; next(); }, require('./routes/darknetPlus'));
 
 // ── 404 для неизвестных API-роутов ─────────────────────────────
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));

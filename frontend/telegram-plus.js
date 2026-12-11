@@ -902,13 +902,19 @@
       if (!wrap || e.target.closest('.voice-play, .msg-reply')) return;
       startX = e.clientX; startY = e.clientY;
       if (e.pointerType !== 'mouse') {
-        lp = setTimeout(() => { lpFired = true; openMenu(wrap); }, 420);
+        lp = setTimeout(() => { lpFired = true; swallowClick = true; openMenu(wrap); }, 420);
       }
     });
     area.addEventListener('pointermove', (e) => {
       if (lp && (Math.abs(e.clientX - startX) > 8 || Math.abs(e.clientY - startY) > 8)) { clearTimeout(lp); lp = null; }
     });
     const clearLp = () => { clearTimeout(lp); lp = null; };
+    // Меню после долгого нажатия появляется ПОД пальцем. Когда палец отпускают,
+    // браузер шлёт click — раньше он попадал по пункту меню (например «Удалить»)
+    // или по фону и сразу закрывал меню. Глушим ровно этот один click.
+    let swallowClick = false;
+    window.addEventListener('click', (e) => { if (swallowClick) { swallowClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    window.addEventListener('pointerup', () => { if (swallowClick) setTimeout(() => { swallowClick = false; }, 450); }, true);
     area.addEventListener('pointerup', clearLp);
     area.addEventListener('pointercancel', clearLp);
     area.addEventListener('contextmenu', (e) => {

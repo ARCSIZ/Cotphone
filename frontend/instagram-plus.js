@@ -31,7 +31,7 @@
   .igd-empty{ text-align:center; color:#8e8e93; padding:70px 30px; font-size:15px; line-height:1.45; }
   .igd-empty b{ display:block; color:var(--text); font-size:20px; margin-bottom:6px; }
   .igd-msgs{ padding:12px 12px 6px; display:flex; flex-direction:column; gap:3px; }
-  .igd-m{ max-width:74%; padding:9px 13px; border-radius:22px; font-size:15px; line-height:1.35; word-break:break-word; align-self:flex-start; background:var(--bubble-in, #efefef); color:var(--text); }
+  .igd-m{ max-width:74%; padding:9px 13px; border-radius:22px; font-size:15px; line-height:1.35; word-break:break-word; align-self:flex-start; background:var(--bubble-in, #efefef); color:var(--text); -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
   html.dark .igd-m{ background:#262626; }
   .igd-m.out{ align-self:flex-end; background:linear-gradient(135deg,#6a3cff,#a43cff 55%,#d83cff); color:#fff; }
   .igd-m.post{ padding:0; overflow:hidden; border-radius:16px; width:210px; background:#262626; color:#fff; cursor:pointer; }
@@ -149,16 +149,30 @@
     sendBtn.addEventListener('click', send);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
     // удаление своего сообщения: правый клик / долгое нажатие
-    let lp = null;
+    // Раньше на Android долгое нажатие вызывало удаление дважды (наш таймер + системный
+    // contextmenu), а малейшее дрожание пальца отменяло долгое нажатие. Теперь один вызов
+    // на жест и допуск 8 px.
+    let lp = null, sx = 0, sy = 0, busy = false;
     const askDelete = async (el) => {
+      if (busy) return;
       const mid = Number(el.dataset.mid);
-      if (!el.classList.contains('out') || !confirm('Удалить сообщение у всех?')) return;
+      if (!el.classList.contains('out')) return;
+      busy = true;
+      const ok = confirm('Удалить сообщение у всех?');
+      setTimeout(() => { busy = false; }, 600);
+      if (!ok) return;
       try { await G.api('/api/instagram/dm/messages/' + mid, { method: 'DELETE' }); msgsEl.querySelectorAll(`[data-mid="${mid}"]`).forEach((x) => x.remove()); }
       catch (er) { G.toast('Не удалось удалить'); }
     };
-    msgsEl.addEventListener('contextmenu', (e) => { const el = e.target.closest('.igd-m'); if (el) { e.preventDefault(); askDelete(el); } });
-    msgsEl.addEventListener('pointerdown', (e) => { const el = e.target.closest('.igd-m'); if (el && e.pointerType !== 'mouse') lp = setTimeout(() => askDelete(el), 500); });
-    ['pointerup', 'pointercancel', 'pointermove'].forEach((ev) => msgsEl.addEventListener(ev, () => { clearTimeout(lp); }));
+    msgsEl.addEventListener('contextmenu', (e) => { const el = e.target.closest('.igd-m'); if (el) { e.preventDefault(); clearTimeout(lp); askDelete(el); } });
+    msgsEl.addEventListener('pointerdown', (e) => {
+      const el = e.target.closest('.igd-m');
+      if (!el || e.pointerType === 'mouse') return;
+      sx = e.clientX; sy = e.clientY;
+      lp = setTimeout(() => askDelete(el), 500);
+    });
+    msgsEl.addEventListener('pointermove', (e) => { if (lp && Math.hypot(e.clientX - sx, e.clientY - sy) > 8) { clearTimeout(lp); lp = null; } });
+    ['pointerup', 'pointercancel'].forEach((ev) => msgsEl.addEventListener(ev, () => { clearTimeout(lp); lp = null; }));
     msgsEl.addEventListener('click', (e) => {
       const post = e.target.closest('[data-post]');
       if (post) { G.toast('Публикация от ' + (post.querySelector('.ph').textContent || '')); }

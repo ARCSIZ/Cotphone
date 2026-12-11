@@ -401,6 +401,15 @@ App.index = function() {
   const instagramCloseHint = document.getElementById('instagramCloseHint');
 
   let appTransitioning = false;
+  // Если внутри открытия/закрытия что-то бросит исключение, флаг раньше оставался true
+  // навсегда — и ни одно приложение больше не открывалось («телефон завис»).
+  // Сторож снимает блокировку сам, независимо от того, дошёл ли код до своего сброса.
+  let transitionGuard = null;
+  function lockTransition(){
+    appTransitioning = true;
+    clearTimeout(transitionGuard);
+    transitionGuard = setTimeout(() => { appTransitioning = false; }, 650);
+  }
 
   function ensureFrameLoaded(frameEl){
     if(!frameEl) return;
@@ -432,7 +441,7 @@ App.index = function() {
       window.PhoneCharacters.flashLock();
       return;
     }
-    appTransitioning = true;
+    lockTransition();
     if(which === 'telegram'){
       const frameEl = document.getElementById('telegramFrame');
       ensureFrameLoaded(frameEl);
@@ -509,55 +518,55 @@ App.index = function() {
   }
   function closeApp(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     appContainer.classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeTelegram(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     telegramContainer.classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeGov(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     govContainer.classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeAdmin(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     adminContainer.classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeMap(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     document.getElementById('mapContainer').classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeInstagram(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     instagramContainer.classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeForbes(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     document.getElementById('forbesContainer').classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeVpn(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     document.getElementById('vpnContainer').classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   function closeDarknet(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     document.getElementById('darknetContainer').classList.remove('open');
     const frameEl = document.getElementById('darknetFrame');
     if(frameEl && frameEl.contentWindow){
@@ -567,14 +576,14 @@ App.index = function() {
   }
   function closeBusiness(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     document.getElementById('businessContainer').classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
   const GENERIC_APPS = ['mail', 'inventory'];
   function closeGenericApp(which){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     document.getElementById(which + 'Container').classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
@@ -588,7 +597,7 @@ App.index = function() {
   });
   function closeSettings(){
     if(appTransitioning) return;
-    appTransitioning = true;
+    lockTransition();
     document.getElementById('settingsContainer').classList.remove('open');
     setTimeout(() => { appTransitioning = false; }, 500);
   }
@@ -6242,7 +6251,22 @@ App.darknetApp = function() {
   ];
   function catLabel(id){ return (CATEGORIES.find(c => c.id === id) || CATEGORIES[0]).label; }
 
+  // Мост для darknet-plus.js (Форум / Бизнес)
+  window.DNX = {
+    async api(path, opts = {}){
+      if(!AUTH_TOKEN) await ensureAuth();
+      const r = await fetch(API_BASE + path, { method: opts.method || 'GET', headers: { 'Authorization': 'Bearer ' + AUTH_TOKEN, ...(opts.body ? { 'Content-Type': 'application/json' } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+      const d = await r.json().catch(() => ({}));
+      if(!r.ok){ const e = new Error(d.error || ('http_' + r.status)); e.data = d; e.status = r.status; throw e; }
+      return d;
+    },
+    toast: (m) => showToast(m), fmtUsd: (n) => fmtUsd(n), esc: (x) => escapeHtml(x),
+  };
   function switchTab(which){
+    // универсально: вкладки с data-tab (Форум, Бизнес) из darknet-plus.js
+    document.querySelectorAll('.header-tab[data-tab]').forEach((t) => t.classList.toggle('active', t.dataset.tab === which));
+    document.querySelectorAll('.view[data-view]').forEach((v) => v.classList.toggle('active', v.dataset.view === which));
+    if(typeof window.DNX_onTab === 'function') window.DNX_onTab(which);
     document.getElementById('tabMarket').classList.toggle('active', which === 'market');
     document.getElementById('tabMine').classList.toggle('active', which === 'mine');
     const tabGangsEl = document.getElementById('tabGangs');
@@ -6252,7 +6276,7 @@ App.darknetApp = function() {
     const viewGangsEl = document.getElementById('viewGangs');
     if(viewGangsEl) viewGangsEl.classList.toggle('active', which === 'gangs');
     const fabEl = document.getElementById('fabAdd');
-    if(fabEl) fabEl.classList.toggle('gx-hidden', which === 'gangs');
+    if(fabEl) fabEl.classList.toggle('gx-hidden', which !== 'market' && which !== 'mine');
     if(which === 'mine') fetchMine();
     if(which === 'gangs') renderGangs();
   }

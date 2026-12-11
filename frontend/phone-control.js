@@ -238,7 +238,7 @@
   // Вертикальные слайдеры яркости и громкости
   ccSheet.addEventListener('pointerdown', (e) => {
     const sl = e.target.closest('[data-slider]');
-    if (!sl) return;
+    if (!sl || e.button > 0) return; // правая/средняя кнопка мыши не двигает ползунок
     e.stopPropagation();
     const kind = sl.getAttribute('data-slider');
     try { sl.setPointerCapture(e.pointerId); } catch (er) { /* noop */ }
@@ -305,6 +305,7 @@
     let sy = 0, st = 0, active = false;
     zone.addEventListener('pointerdown', (e) => {
       if (window.PhoneUI && (window.PhoneUI.editing || window.PhoneUI.screenIsOff)) return;
+      if (e.button > 0) return; // шторку тянет только основная кнопка / палец
       active = true; sy = e.clientY; st = performance.now();
       try { zone.setPointerCapture(e.pointerId); } catch (er) { /* noop */ }
       closeShades();
@@ -329,6 +330,18 @@
     };
     zone.addEventListener('pointerup', up);
     zone.addEventListener('pointercancel', up);
+    // если захват указателя потерян (окно потеряло фокус, alt-tab) — не оставляем шторку
+    // «полуоткрытой» в состоянии dragging
+    zone.addEventListener('lostpointercapture', (e) => { if (active) up(e); });
+    // Колесо мыши / тачпад: прокрутка вниз над краем экрана открывает шторку
+    let wAcc = 0, wT = 0;
+    zone.addEventListener('wheel', (e) => {
+      if (window.PhoneUI && (window.PhoneUI.editing || window.PhoneUI.screenIsOff)) return;
+      e.preventDefault();
+      if (performance.now() - wT > 300) wAcc = 0;
+      wT = performance.now(); wAcc += e.deltaY;
+      if (wAcc < -40) { wAcc = 0; closeShades(); which === 'nc' ? openNC() : openCC(); haptic('light'); }
+    }, { passive: false });
   }
   function phoneScale() {
     const m = ($('phoneWrap').style.transform || '').match(/scale\(([\d.]+)\)/);
@@ -360,6 +373,16 @@
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+    // Колесо: прокрутка вверх закрывает шторку (в списке уведомлений — сначала листает список)
+    let wAcc = 0, wT = 0;
+    el.addEventListener('wheel', (e) => {
+      const list = e.target.closest('.nc-list');
+      if (list && list.scrollHeight > list.clientHeight + 2) return;
+      e.preventDefault();
+      if (performance.now() - wT > 300) wAcc = 0;
+      wT = performance.now(); wAcc += e.deltaY;
+      if (wAcc > 60) { wAcc = 0; closeShades(); }
+    }, { passive: false });
   }
   bindClose(ncSheet, 'nc', '.nc-list, .nc-clear');
   bindClose(ccSheet, 'cc', '[data-slider]');

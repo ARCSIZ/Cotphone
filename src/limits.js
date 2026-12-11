@@ -19,7 +19,10 @@ async function businessSlotsUsed(personaId, { excludeBusinessId = null } = {}) {
     `SELECT
        (SELECT count(*) FROM business_members m JOIN businesses b ON b.id = m.business_id AND b.status = 'approved'
          WHERE m.user_id = $1 AND ($2::bigint IS NULL OR m.business_id <> $2)) +
-       (SELECT count(*) FROM businesses WHERE owner_id = $1 AND status = 'pending' AND ($2::bigint IS NULL OR id <> $2))
+       (SELECT count(*) FROM businesses WHERE owner_id = $1 AND status = 'pending' AND ($2::bigint IS NULL OR id <> $2)) +
+       -- криминальные бизнесы (даркнет) считаются в тот же лимит
+       (SELECT count(*) FROM crime_business_members m JOIN crime_businesses b ON b.id = m.business_id AND b.status = 'approved' WHERE m.user_id = $1) +
+       (SELECT count(*) FROM crime_businesses WHERE owner_id = $1 AND status = 'pending')
        AS used`,
     [personaId, excludeBusinessId]
   );
