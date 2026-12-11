@@ -69,6 +69,7 @@ router.post('/applications', requireAuth, async (req, res) => {
   }
 
   const fullName = [formData.firstName, formData.lastName].filter(Boolean).join(' ').trim() || 'Без имени';
+  let chosenSlot = null; // нужен и в ветке повтора после конфликта номера паспорта
 
   try {
     const liveSlots = await getLiveSlots(req.user.uid);
@@ -109,6 +110,18 @@ router.post('/applications', requireAuth, async (req, res) => {
     // переиспользуем его номер паспорта, а не выдаём новый на каждую переподачу.
     const slotHistory = liveSlots.find(r => r.slot === slot);
     let passportNumber = slotHistory?.passport_number || null;
+    chosenSlot = slot;
+    if (passportNumber) {
+      // Номер паспорта уникален во всей таблице, поэтому раньше переподача в слот после
+      // отказа ВСЕГДА падала в ветку «конфликт», а та молча клала анкету в слот 1 —
+      // поверх одобренного персонажа игрока. Забираем номер у старой (отклонённой/удалённой)
+      // анкеты этого же слота, чтобы новая могла его занять.
+      await query(
+        `UPDATE gov_applications SET passport_number = NULL
+         WHERE user_id = $1 AND slot = $2 AND passport_number = $3 AND (status = 'rejected' OR deleted_at IS NOT NULL)`,
+        [req.user.uid, slot, passportNumber]
+      );
+    }
     if (!passportNumber) {
       const seqRes = await query('SELECT COALESCE(MAX(passport_number), 0) + 1 AS next FROM gov_applications');
       passportNumber = Number(seqRes.rows[0].next) || null;
@@ -136,7 +149,8 @@ router.post('/applications', requireAuth, async (req, res) => {
           if (clash.rows.length === 0) break;
           retryCase = genCaseNumber();
         }
-        const slot = requestedSlot || 1;
+        const slot = chosenSlot || requestedSlot;
+        if (!slot) return res.status(409).json({ error: 'slot_conflict' });
         const { rows: retryRows } = await query(
           `INSERT INTO gov_applications (user_id, slot, case_number, full_name, form_data, status, passport_number)
            VALUES ($1, $2, $3, $4, $5, 'pending', $6)

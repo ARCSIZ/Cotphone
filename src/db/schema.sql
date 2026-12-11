@@ -1093,3 +1093,11 @@ CREATE TABLE IF NOT EXISTS crime_business_members (
   joined_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (business_id, user_id)
 );
+
+-- ═══ Бот: пошаговые диалоги (текстовая регистрация, причина отказа) — src/botRouter.js ═══
+CREATE TABLE IF NOT EXISTS bot_sessions (
+  tg_id      BIGINT PRIMARY KEY,
+  state      TEXT NOT NULL,
+  data       JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

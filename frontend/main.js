@@ -1255,7 +1255,7 @@ App.walletApp = function() {
           <div class="send-result-name">${escapeHtml(u.displayName)}</div>
           <div class="send-result-sub">${escapeHtml(subParts.join(' · '))}</div>
         </div>
-        <div class="clear-btn" onclick="clearSendRecipient()">✕</div>
+        <div class="clear-btn" onclick="clearSendRecipient()"></div>
       </div>`;
 
     input.style.display = 'none';
@@ -1347,10 +1347,10 @@ App.walletApp = function() {
       saveNotifSetting(serverKey, next);
       if(next){
         const msg = key === 'notifyIn'
-          ? '🔔 Уведомления о переводах включены — вы получите их в Telegram'
+          ? 'Уведомления о переводах включены — вы получите их в Telegram'
           : key === 'notifyPrice'
-            ? '🔔 Оповещения о курсе включены — вы получите их в Telegram'
-            : '🔔 Уведомления о сообщениях включены — вы получите их в Telegram';
+            ? 'Оповещения о курсе включены — вы получите их в Telegram'
+            : 'Уведомления о сообщениях включены — вы получите их в Telegram';
         showToastMsg(msg);
       }
       return;
@@ -4037,7 +4037,7 @@ App.telegramApp = function() {
               <div class="buy-gift-sub">${subText}</div>
             </div>
             <button class="buy-gift-btn" ${soldOut ? 'disabled' : ''} onclick="confirmBuyGift('${item.id}')">
-              ${soldOut ? 'Продано' : `⭐ ${item.priceStars.toLocaleString('ru-RU')}`}
+              ${soldOut ? 'Продано' : `<svg width="12" height="12" viewBox="0 0 24 24" style="vertical-align:-1px;margin-right:3px" fill="#FFC53D"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg>${item.priceStars.toLocaleString('ru-RU')}`}
             </button>
           </div>`;
       }).join('') || '<div style="padding:20px;text-align:center;color:var(--text-secondary);">Пока нет доступных подарков</div>';
@@ -7811,8 +7811,8 @@ App.adminPanelApp = function() {
   function buildPlayerCardHtml(p){
     const roleTag = p.role && p.role !== 'user' ? `<span class="role-badge ${p.role}">${escapeHtml(ROLE_LABELS[p.role]||p.role)}</span>` : '';
     const bannedTag = p.is_banned ? `<span class="banned-tag">БАН</span>` : '';
-    const flagTag = p.flagged ? `<span class="banned-tag" style="color:var(--amber); background:rgba(255,180,60,0.12); border-color:rgba(255,180,60,0.3);">🚩 КОНТРОЛЬ</span>` : '';
-    const presidentTag = p.is_president ? `<span class="banned-tag" style="color:#E8B93B; background:rgba(232,185,59,0.12); border-color:rgba(232,185,59,0.3);">🏛 ПРЕЗИДЕНТ</span>` : '';
+    const flagTag = p.flagged ? `<span class="banned-tag" style="color:var(--amber); background:rgba(255,180,60,0.12); border-color:rgba(255,180,60,0.3);">КОНТРОЛЬ</span>` : '';
+    const presidentTag = p.is_president ? `<span class="banned-tag" style="color:#E8B93B; background:rgba(232,185,59,0.12); border-color:rgba(232,185,59,0.3);">ПРЕЗИДЕНТ</span>` : '';
     return `<div class="player-card-top">
       <div class="player-avatar">${p.character_photo ? `<img src="${escapeHtml(photoSrc(p.character_photo))}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" onerror="this.parentElement.textContent=${jsAttrStr(playerInitials(p))};">` : escapeHtml(playerInitials(p))}</div>
       <div class="player-info">
@@ -8015,7 +8015,7 @@ App.adminPanelApp = function() {
     const flagZone = document.getElementById('playerFlagZone');
     if(p.flagged){
       flagZone.innerHTML = `
-        <div class="hero-desc" style="margin-top:18px; margin-bottom:0;">🚩 На контроле${p.flag_note ? ': ' + escapeHtml(p.flag_note) : ''}</div>
+        <div class="hero-desc" style="margin-top:18px; margin-bottom:0;">На контроле${p.flag_note ? ': ' + escapeHtml(p.flag_note) : ''}</div>
         <div class="action-grid" style="grid-template-columns:1fr; margin-top:10px;">
           <button class="action-tile" id="unflagBtn">Снять с контроля</button>
         </div>`;
@@ -8205,20 +8205,20 @@ App.adminPanelApp = function() {
           <div class="audit-stat"><b>${s.total_actions}</b><span>всего действий</span></div>
         </div>
         ${auditSection(`Анкеты персонажей (просмотрено: ${totalCharacters})`, `
-          <div class="audit-row"><span>✅ Одобрено</span><span class="audit-row-time" style="color:var(--green);">${s.characters_approved}</span></div>
-          <div class="audit-row"><span>❌ Отклонено</span><span class="audit-row-time" style="color:var(--red);">${s.characters_rejected}</span></div>
-          <div class="audit-row"><span>🗑 Удалено персонажей</span><span class="audit-row-time">${s.characters_deleted}</span></div>
+          <div class="audit-row"><span>Одобрено</span><span class="audit-row-time" style="color:var(--green);">${s.characters_approved}</span></div>
+          <div class="audit-row"><span>Отклонено</span><span class="audit-row-time" style="color:var(--red);">${s.characters_rejected}</span></div>
+          <div class="audit-row"><span>Удалено персонажей</span><span class="audit-row-time">${s.characters_deleted}</span></div>
         `)}
         ${auditSection(`Заявки на фракции (просмотрено: ${totalFactions})`, `
-          <div class="audit-row"><span>✅ Одобрено</span><span class="audit-row-time" style="color:var(--green);">${s.factions_approved}</span></div>
-          <div class="audit-row"><span>❌ Отклонено</span><span class="audit-row-time" style="color:var(--red);">${s.factions_rejected}</span></div>
-          <div class="audit-row"><span>🗑 Расформировано</span><span class="audit-row-time">${s.factions_deleted}</span></div>
+          <div class="audit-row"><span>Одобрено</span><span class="audit-row-time" style="color:var(--green);">${s.factions_approved}</span></div>
+          <div class="audit-row"><span>Отклонено</span><span class="audit-row-time" style="color:var(--red);">${s.factions_rejected}</span></div>
+          <div class="audit-row"><span>Расформировано</span><span class="audit-row-time">${s.factions_deleted}</span></div>
         `)}
         ${auditSection('Прочее', `
-          <div class="audit-row"><span>🚫 Банов</span><span class="audit-row-time">${s.bans}</span></div>
-          <div class="audit-row"><span>✅ Разбанов</span><span class="audit-row-time">${s.unbans}</span></div>
-          <div class="audit-row"><span>💰 Начислений</span><span class="audit-row-time">${s.balance_adds}</span></div>
-          <div class="audit-row"><span>💸 Списаний</span><span class="audit-row-time">${s.balance_removes}</span></div>
+          <div class="audit-row"><span>Банов</span><span class="audit-row-time">${s.bans}</span></div>
+          <div class="audit-row"><span>Разбанов</span><span class="audit-row-time">${s.unbans}</span></div>
+          <div class="audit-row"><span>Начислений</span><span class="audit-row-time">${s.balance_adds}</span></div>
+          <div class="audit-row"><span>Списаний</span><span class="audit-row-time">${s.balance_removes}</span></div>
         `)}
         <div class="hero-desc" style="margin-top:4px;">Ту же статистику можно получить в личке бота командой /me.</div>`;
     }catch(e){
@@ -8277,7 +8277,7 @@ App.adminPanelApp = function() {
       <div class="audit-header-tags">
         ${u.role !== 'user' ? `<span class="role-badge ${u.role}">${escapeHtml(ROLE_LABELS[u.role]||u.role)}</span>` : ''}
         ${u.is_banned ? `<span class="banned-tag">БАН${u.ban_reason ? ': ' + escapeHtml(u.ban_reason) : ''}</span>` : ''}
-        ${u.flagged ? `<span class="banned-tag" style="color:var(--amber); background:rgba(255,180,60,0.12); border-color:rgba(255,180,60,0.3);">🚩 КОНТРОЛЬ${u.flag_note ? ': ' + escapeHtml(u.flag_note) : ''}</span>` : ''}
+        ${u.flagged ? `<span class="banned-tag" style="color:var(--amber); background:rgba(255,180,60,0.12); border-color:rgba(255,180,60,0.3);">КОНТРОЛЬ${u.flag_note ? ': ' + escapeHtml(u.flag_note) : ''}</span>` : ''}
       </div>
       <div class="audit-balance">$${Number(u.usd_balance||0).toFixed(2)}</div>
     </div>`;
@@ -8312,7 +8312,7 @@ App.adminPanelApp = function() {
     html += auditSection('Посты Instagram', posts.length === 0
       ? `<div class="audit-empty">Постов нет.</div>`
       : posts.map(p => `<div class="audit-row">
-          <span>${p.caption ? escapeHtml(String(p.caption).slice(0,60)) : '(без подписи)'} · ❤️ ${p.likes_count||0}</span>
+          <span>${p.caption ? escapeHtml(String(p.caption).slice(0,60)) : '(без подписи)'} · лайков: ${p.likes_count||0}</span>
           <span class="audit-row-time">${timeAgo(p.created_at)}</span>
         </div>`).join(''));
 
@@ -8381,7 +8381,7 @@ App.adminPanelApp = function() {
       ${f.description ? `<div class="faction-desc">${escapeHtml(f.description)}</div>` : ''}
       ${f.group_url ? `<div class="faction-meta" style="margin-top:10px;">Группа: <a class="faction-link" href="${escapeHtml(f.group_url)}" target="_blank" rel="noopener">${escapeHtml(f.group_url)}</a></div>` : ''}
       ${f.status !== 'pending' && (f.reviewed_by_username || f.reviewed_by_name) ? `<div class="app-card-reviewed" style="margin-top:8px;">${reviewerLine(f)}</div>` : ''}
-      ${f.status === 'rejected' && f.reject_reason ? `<div class="app-card-reason">📝 ${escapeHtml(f.reject_reason)}</div>` : ''}
+      ${f.status === 'rejected' && f.reject_reason ? `<div class="app-card-reason">${escapeHtml(f.reject_reason)}</div>` : ''}
       ${actions}`;
   }
 
@@ -8571,7 +8571,7 @@ App.adminPanelApp = function() {
       ${f.description ? `<div class="faction-desc">${escapeHtml(f.description)}</div>` : ''}
       ${f.group_url ? `<div class="faction-meta" style="margin-top:10px;">Группа: <a class="faction-link" href="${escapeHtml(f.group_url)}" target="_blank" rel="noopener">${escapeHtml(f.group_url)}</a></div>` : ''}
       ${f.status !== 'pending' && (f.reviewed_by_username || f.reviewed_by_name) ? `<div class="app-card-reviewed" style="margin-top:8px;">${reviewerLine(f)}</div>` : ''}
-      ${f.status === 'rejected' && f.reject_reason ? `<div class="app-card-reason">📝 ${escapeHtml(f.reject_reason)}</div>` : ''}
+      ${f.status === 'rejected' && f.reject_reason ? `<div class="app-card-reason">${escapeHtml(f.reject_reason)}</div>` : ''}
       ${actions}`;
   }
 
@@ -8768,7 +8768,7 @@ App.adminPanelApp = function() {
       ${b.location_text ? `<div class="business-meta" style="margin-top:10px;">Локация: ${escapeHtml(b.location_text)}</div>` : ''}
       ${b.group_url ? `<div class="business-meta" style="margin-top:4px;">Группа: <a class="business-link" href="${escapeHtml(b.group_url)}" target="_blank" rel="noopener">${escapeHtml(b.group_url)}</a></div>` : ''}
       ${b.status !== 'pending' && (b.reviewed_by_username || b.reviewed_by_name) ? `<div class="app-card-reviewed" style="margin-top:8px;">${reviewerLine(b)}</div>` : ''}
-      ${b.status === 'rejected' && b.reject_reason ? `<div class="app-card-reason">📝 ${escapeHtml(b.reject_reason)}</div>` : ''}
+      ${b.status === 'rejected' && b.reject_reason ? `<div class="app-card-reason">${escapeHtml(b.reject_reason)}</div>` : ''}
       ${actions}`;
   }
 
@@ -8964,7 +8964,7 @@ App.adminPanelApp = function() {
         <div style="margin-top:6px;"><b>Цель:</b> ${escapeHtml(s.purpose || '—')}</div>
       </div>`}
       ${l.status !== 'pending' && (l.reviewed_by_username || l.reviewed_by_name) ? `<div class="app-card-reviewed" style="margin-top:8px;">${reviewerLine(l)}</div>` : ''}
-      ${l.status === 'rejected' && l.reject_reason ? `<div class="app-card-reason">📝 ${escapeHtml(l.reject_reason)}</div>` : ''}
+      ${l.status === 'rejected' && l.reject_reason ? `<div class="app-card-reason">${escapeHtml(l.reject_reason)}</div>` : ''}
       ${actions}`;
   }
 
@@ -9119,7 +9119,7 @@ App.adminPanelApp = function() {
 
   const LOG_FILTER_GROUPS = [
     { label:'Все действия', value:'' },
-    { label:'💰 Деньги (начисления/списания)', value:'balance_add,balance_remove' },
+    { label:'Деньги (начисления/списания)', value:'balance_add,balance_remove' },
     { label:'Анкеты (одобрено/отклонено/удалено)', value:'approve_character,reject_character,delete_character' },
     { label:'Фракции', value:'approve_faction,reject_faction,delete_faction,pending_faction' },
     { label:'Криминальные фракции', value:'approve_crime_faction,reject_crime_faction,delete_crime_faction,pending_crime_faction' },
@@ -9194,7 +9194,7 @@ App.adminPanelApp = function() {
         <div class="insta-post-author">${escapeHtml(author)}${p.handle ? ` · @${escapeHtml(p.handle)}` : ''}</div>
         <div class="insta-post-meta">${p.tg_username ? '@' + escapeHtml(p.tg_username) + ' · ' : ''}${timeAgo(p.created_at)}</div>
         ${p.caption ? `<div class="insta-post-caption">${escapeHtml(p.caption)}</div>` : ''}
-        <div class="insta-post-stats">❤️ ${p.likes_count||0} · 💬 ${p.comments_count||0}</div>
+        <div class="insta-post-stats">Лайков: ${p.likes_count||0} · комментариев: ${p.comments_count||0}</div>
       </div>
       <button class="insta-post-del" data-del-post="${p.id}" aria-label="Удалить пост">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0l-1 14a2 2 0 01-2 2H7a2 2 0 01-2-2L4 6h16z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -9474,7 +9474,7 @@ App.adminPanelApp = function() {
       </div>
       ${s.bio ? `<div class="app-card-bio">${escapeHtml(s.bio)}</div>` : ''}
       ${a.status !== 'pending' ? `<div class="app-card-reviewed">${reviewerLine(a)}</div>` : ''}
-      ${a.status === 'rejected' && a.reject_reason ? `<div class="app-card-reason">📝 ${escapeHtml(a.reject_reason)}</div>` : ''}
+      ${a.status === 'rejected' && a.reject_reason ? `<div class="app-card-reason">${escapeHtml(a.reject_reason)}</div>` : ''}
       ${actions}`;
   }
 
@@ -9611,7 +9611,7 @@ App.adminPanelApp = function() {
     const reviewZone = document.getElementById('sheetReviewZone');
     if(a.status !== 'pending'){
       reviewZone.innerHTML = `<div class="app-card-reviewed" style="margin-top:14px;">${reviewerLine(a)}</div>` +
-        (a.status === 'rejected' && a.reject_reason ? `<div class="app-card-reason" style="margin-top:8px;">📝 ${escapeHtml(a.reject_reason)}</div>` : '');
+        (a.status === 'rejected' && a.reject_reason ? `<div class="app-card-reason" style="margin-top:8px;">${escapeHtml(a.reject_reason)}</div>` : '');
     } else { reviewZone.innerHTML = ''; }
 
     const grid = document.getElementById('sheetDetails');
@@ -11022,7 +11022,7 @@ App.usaGovCharacterApp = function() {
             </div>
             <span class="app-status-chip ${l.status}">${LICENSE_STATUS_LABEL[l.status] || l.status}</span>
           </div>
-          ${l.status === 'rejected' && l.reject_reason ? `<div class="app-card-reason" style="margin-top:8px;">📝 ${escapeHtml(l.reject_reason)}</div>` : ''}
+          ${l.status === 'rejected' && l.reject_reason ? `<div class="app-card-reason" style="margin-top:8px;">${escapeHtml(l.reject_reason)}</div>` : ''}
           ${l.status === 'rejected' ? `<button type="button" class="fx-btn outline" data-delete-license="${l.id}" style="margin-top:10px; width:100%; justify-content:center;">Удалить заявку</button>` : ''}
         </div>`;
       });
