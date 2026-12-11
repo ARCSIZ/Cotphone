@@ -1836,4 +1836,83 @@ router.post('/maintenance', async (req, res) => {
   }
 });
 
+
+// ────────────────────────────────────────────────────────────────
+// ЖУРНАЛ ПЕРЕПИСОК Telegram-клона (безопасность): отправка, правка,
+// удаление, пересылка, группы. Удалённые сообщения видны админам.
+// ────────────────────────────────────────────────────────────────
+router.get('/tg-log', async (req, res) => {
+  const limit = Math.min(parseInt(req.query.limit, 10) || 100, 300);
+  const before = parseInt(req.query.before, 10) || null;
+  const params = [];
+  const where = [];
+  if (req.query.action) { params.push(String(req.query.action)); where.push(`l.action = $${params.length}`); }
+  if (req.query.chatId) { params.push(parseInt(req.query.chatId, 10)); where.push(`l.chat_id = $${params.length}`); }
+  if (req.query.q) {
+    params.push('%' + String(req.query.q).slice(0, 100) + '%');
+    where.push(`(l.text_before ILIKE $${params.length} OR l.text_after ILIKE $${params.length} OR p.handle ILIKE $${params.length} OR p.display_name ILIKE $${params.length} OR c.title ILIKE $${params.length})`);
+  }
+  if (before) { params.push(before); where.push(`l.id < $${params.length}`); }
+  params.push(limit);
+  try {
+    const { rows } = await query(
+      `SELECT l.id, l.chat_id, l.message_id, l.action, l.text_before, l.text_after, l.meta, l.created_at,
+              p.display_name AS actor_name, p.handle AS actor_handle, au.tg_username AS actor_tg,
+              g.full_name AS actor_character,
+              c.kind AS chat_kind, c.title AS chat_title
+       FROM tg_message_log l
+       LEFT JOIN tg_profiles p ON p.user_id = l.actor_id
+       LEFT JOIN users u ON u.id = l.actor_id
+       LEFT JOIN users au ON au.id = COALESCE(u.owner_user_id, u.id)
+       LEFT JOIN gov_applications g ON g.persona_user_id = l.actor_id
+       LEFT JOIN tg_chats c ON c.id = l.chat_id
+       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+       ORDER BY l.id DESC LIMIT $${params.length}`,
+      params
+    );
+    return res.json({ log: rows });
+  } catch (e) {
+    console.error('[admin/tg-log] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+/** Переписка целиком (включая удалённые) — для разбора жалоб. */
+router.get('/tg-chats/:chatId/messages', async (req, res) => {
+  const chatId = parseInt(req.params.chatId, 10);
+  try {
+    const members = await query(
+      `SELECT m.user_id, p.display_name, p.handle FROM tg_chat_members m LEFT JOIN tg_profiles p ON p.user_id = m.user_id WHERE m.chat_id = $1`, [chatId]);
+    const { rows } = await query(
+      `SELECT m.id, m.sender_id, m.text, m.photo_url, m.voice_url, m.system, m.sent_at, m.edited_at, m.deleted_at, m.fwd_name,
+              p.display_name AS sender_name, p.handle AS sender_handle
+       FROM tg_messages m LEFT JOIN tg_profiles p ON p.user_id = m.sender_id
+       WHERE m.chat_id = $1 ORDER BY m.id DESC LIMIT 300`,
+      [chatId]
+    );
+    await logAction(req.user.uid, null, 'tg_chat_view', { chatId });
+    return res.json({ members: members.rows, messages: rows.reverse() });
+  } catch (e) {
+    console.error('[admin/tg-chat] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
+/** Удалить сообщение у всех (модерация). */
+router.post('/tg-messages/:id/delete', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  try {
+    const { rows } = await query('UPDATE tg_messages SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING id, chat_id, text', [id]);
+    if (!rows.length) return res.status(404).json({ error: 'not_found' });
+    await query(`INSERT INTO tg_message_log (chat_id, message_id, actor_id, action, text_before, meta) VALUES ($1, $2, $3, 'admin_delete', $4, $5)`,
+      [rows[0].chat_id, id, req.user.uid, rows[0].text, JSON.stringify({ by: 'admin' })]);
+    await logAction(req.user.uid, null, 'tg_message_delete', { messageId: id, chatId: rows[0].chat_id });
+    require('../ws/hub').broadcastToChatParticipants(rows[0].chat_id, { type: 'message_deleted', chatId: Number(rows[0].chat_id), messageIds: [id] });
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error('[admin/tg-delete] error:', e);
+    return res.status(500).json({ error: 'server_error' });
+  }
+});
+
 module.exports = router;

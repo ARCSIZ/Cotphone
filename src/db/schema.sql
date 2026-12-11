@@ -911,3 +911,55 @@ CREATE TABLE IF NOT EXISTS driver_tests (
   passed        BOOLEAN
 );
 CREATE INDEX IF NOT EXISTS idx_driver_tests_char ON driver_tests(character_id, category, started_at DESC);
+
+-- ═══ Telegram-клон: группы, ответы, пересылка, голосовые, правка/удаление, архив ═══
+ALTER TABLE tg_chats ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'dm';   -- 'dm' | 'group'
+ALTER TABLE tg_chats ADD COLUMN IF NOT EXISTS title TEXT;
+ALTER TABLE tg_chats ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+ALTER TABLE tg_chats ADD COLUMN IF NOT EXISTS owner_id BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE tg_chats ALTER COLUMN user_a DROP NOT NULL;
+ALTER TABLE tg_chats ALTER COLUMN user_b DROP NOT NULL;
+-- Участники любого чата (у личных — двое). last_read_id — до какого сообщения прочитано,
+-- archived — чат в архиве у этого участника, hidden — чат удалён из списка (вернётся с новым сообщением),
+-- cleared_before_id — история до этого id очищена у участника.
+CREATE TABLE IF NOT EXISTS tg_chat_members (
+  chat_id           BIGINT NOT NULL REFERENCES tg_chats(id) ON DELETE CASCADE,
+  user_id           BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role              TEXT NOT NULL DEFAULT 'member',  -- 'owner' | 'member'
+  joined_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_read_id      BIGINT NOT NULL DEFAULT 0,
+  archived          BOOLEAN NOT NULL DEFAULT FALSE,
+  hidden            BOOLEAN NOT NULL DEFAULT FALSE,
+  cleared_before_id BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (chat_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_tg_chat_members_user ON tg_chat_members(user_id);
+INSERT INTO tg_chat_members (chat_id, user_id) SELECT id, user_a FROM tg_chats WHERE user_a IS NOT NULL ON CONFLICT DO NOTHING;
+INSERT INTO tg_chat_members (chat_id, user_id) SELECT id, user_b FROM tg_chats WHERE user_b IS NOT NULL ON CONFLICT DO NOTHING;
+ALTER TABLE tg_messages ADD COLUMN IF NOT EXISTS reply_to_id BIGINT;
+ALTER TABLE tg_messages ADD COLUMN IF NOT EXISTS fwd_name TEXT;        -- «Переслано от …»
+ALTER TABLE tg_messages ADD COLUMN IF NOT EXISTS fwd_handle TEXT;
+ALTER TABLE tg_messages ADD COLUMN IF NOT EXISTS voice_url TEXT;
+ALTER TABLE tg_messages ADD COLUMN IF NOT EXISTS voice_duration INTEGER;
+ALTER TABLE tg_messages ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
+ALTER TABLE tg_messages ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;  -- удалено у всех (текст остаётся в журнале для админов)
+CREATE TABLE IF NOT EXISTS tg_message_hidden (       -- «удалить у себя»
+  message_id BIGINT NOT NULL REFERENCES tg_messages(id) ON DELETE CASCADE,
+  user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (message_id, user_id)
+);
+-- Журнал для администрации: отправка, правка, удаление, пересылка (безопасность).
+CREATE TABLE IF NOT EXISTS tg_message_log (
+  id          BIGSERIAL PRIMARY KEY,
+  chat_id     BIGINT,
+  message_id  BIGINT,
+  actor_id    BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  action      TEXT NOT NULL,          -- send | edit | delete_me | delete_all | forward | group_create | group_add | group_leave | chat_delete
+  text_before TEXT,
+  text_after  TEXT,
+  meta        JSONB,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tg_message_log_created ON tg_message_log(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tg_message_log_chat ON tg_message_log(chat_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tg_message_log_actor ON tg_message_log(actor_id, created_at DESC);

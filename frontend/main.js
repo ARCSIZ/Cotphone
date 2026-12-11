@@ -2496,6 +2496,7 @@ App.telegramApp = function() {
     ws.onmessage = (e) => {
       let msg;
       try{ msg = JSON.parse(e.data); }catch(ex){ return; }
+      if(window.TGX_onWS && window.TGX_onWS(msg)) return;
 
       if(msg.type === 'auth_ok') {
         console.log('[ws] authenticated as', msg.userId);
@@ -2509,6 +2510,9 @@ App.telegramApp = function() {
           chat.last_photo = msg.message.photo_url;
           chat.last_sent_at = msg.message.sent_at;
           chat.last_sender_id = msg.message.sender_id;
+          chat.last_sender_name = msg.message.sender_name;
+          chat.last_voice = !!msg.message.voice_url;
+          chat.last_system = !!msg.message.system;
 
           if(msg.message.sender_id !== (myProfile && myProfile.user_id) && Number(activeChatId) !== Number(msg.chatId)){
             chat.unread_count = (parseInt(chat.unread_count) || 0) + 1;
@@ -2661,19 +2665,22 @@ App.telegramApp = function() {
     const unread = parseInt(c.unread_count) || 0;
 
     let previewText = '';
+    const bodyText = c.last_text || (c.last_photo ? 'Фото' : (c.last_voice ? 'Голосовое сообщение' : ''));
     if(c.last_system) previewText = c.last_text || '';
-    else if(c.last_photo && !c.last_text) previewText = '📷 Фото';
-    else if(c.last_sender_id === (myProfile && myProfile.user_id)) previewText = 'Вы: ' + (c.last_text || '📷 Фото');
-    else previewText = c.last_text || (c.last_photo ? '📷 Фото' : '');
+    else if(c.last_sender_id === (myProfile && myProfile.user_id)) previewText = 'Вы: ' + bodyText;
+    else if(c.kind === 'group' && c.last_sender_name) previewText = c.last_sender_name + ': ' + bodyText;
+    else previewText = bodyText;
+    if(!c.last_sent_at && c.kind === 'group') previewText = (c.members_count || 0) + ' участников';
 
-    const avStyle = avatarStyle(c.other_avatar, c.other_name, c.other_user_id);
+    const avStyle = avatarStyle(c.other_avatar, c.other_name, c.other_user_id ?? c.chat_id);
     const timeText = fmtTime(c.last_sent_at);
 
     if(isNew){
       const badgeHtml = unread > 0 ? `<div class="badge">${unread > 99 ? '99+' : unread}</div>` : '';
       const nftBadgeHtml = c.other_has_nft ? `<span class="chat-nft-badge">${nftBadgeIconSvg(c.other_nft_model_slug, modelDataUrlFromCache(c.other_nft_model_slug))}</span>` : '';
       div.innerHTML = `
-        <div class="avatar${isOnline?' avatar-online':''}" style="${avStyle}">${avatarHtml(c.other_avatar, c.other_name, c.other_user_id)}</div>
+        <div class="tg-check"></div>
+        <div class="avatar${isOnline?' avatar-online':''}${c.kind === 'group' ? ' avatar-group' : ''}" style="${avStyle}">${avatarHtml(c.other_avatar, c.other_name, c.other_user_id ?? c.chat_id)}</div>
         <div class="chat-main">
           <div class="chat-row1">
             <div class="chat-name-wrap"><div class="chat-name">${escapeHtml(c.other_name)}</div>${nftBadgeHtml}</div>
@@ -2692,7 +2699,7 @@ App.telegramApp = function() {
       avatarEl.classList.toggle('avatar-online', !!isOnline);
       avatarEl.setAttribute('style', avStyle);
 
-      const wantHtml = avatarHtml(c.other_avatar, c.other_name, c.other_user_id);
+      const wantHtml = avatarHtml(c.other_avatar, c.other_name, c.other_user_id ?? c.chat_id);
       if(avatarEl._lastAvatarHtml !== wantHtml){
         avatarEl.innerHTML = wantHtml;
         avatarEl._lastAvatarHtml = wantHtml;
@@ -2734,10 +2741,13 @@ App.telegramApp = function() {
   function renderChats(){
     const list = document.getElementById('chatsList');
     const empty = document.getElementById('chatsEmpty');
+    // Архив и прочие режимы списка задаёт telegram-plus.js (TGX_filter)
+    const visibleChats = chatsCache.filter(c => window.TGX_filter ? window.TGX_filter(c) : !c.archived);
 
-    if(!chatsCache.length){
+    if(!visibleChats.length){
       Array.from(list.querySelectorAll('.chat-item')).forEach(el => el.remove());
       empty.style.display = 'block';
+      if(window.TGX_afterRenderChats) window.TGX_afterRenderChats();
       return;
     }
     empty.style.display = 'none';
@@ -2748,11 +2758,12 @@ App.telegramApp = function() {
     const frag = document.createDocumentFragment();
     let newRowIndex = 0;
 
-    chatsCache.forEach((c) => {
+    const onChatClick = (c, div) => () => (window.TGX_onChatClick ? window.TGX_onChatClick(c, div) : openChat(c));
+    visibleChats.forEach((c) => {
       let div = existingEls.get(String(c.chat_id));
       if(div){
         buildChatItemContent(div, c, false);
-        div.onclick = () => openChat(c);
+        div.onclick = onChatClick(c, div);
         existingEls.delete(String(c.chat_id));
       } else {
 
@@ -2761,7 +2772,7 @@ App.telegramApp = function() {
         div.dataset.chatId = c.chat_id;
         div.style.animationDelay = (newRowIndex * 0.025) + 's';
         newRowIndex++;
-        div.onclick = () => openChat(c);
+        div.onclick = onChatClick(c, div);
         buildChatItemContent(div, c, true);
       }
       frag.appendChild(div);
@@ -2776,6 +2787,7 @@ App.telegramApp = function() {
     if(orderChanged){
       list.appendChild(frag);
     }
+    if(window.TGX_afterRenderChats) window.TGX_afterRenderChats();
   }
 
   async function openChat(chatOrData) {
@@ -2796,8 +2808,9 @@ App.telegramApp = function() {
     hasOlderMessages = false;
 
     const avEl = document.getElementById('chatHeaderAvatar');
-    avEl.style.cssText = 'background:' + (other.other_avatar ? '' : colorForId(other.other_user_id)) + ';';
-    avEl.innerHTML = avatarHtml(other.other_avatar, other.other_name, other.other_user_id, 36);
+    avEl.style.cssText = 'background:' + (other.other_avatar ? '' : colorForId(other.other_user_id ?? chatId)) + ';';
+    avEl.innerHTML = avatarHtml(other.other_avatar, other.other_name, other.other_user_id ?? chatId, 36);
+    if(window.TGX_onOpenChat) window.TGX_onOpenChat(chatId, other);
     document.getElementById('chatHeaderName').textContent = other.other_name || other.other_handle || '—';
     const headerNftBadge = document.getElementById('chatHeaderNftBadge');
     if(headerNftBadge){
@@ -2830,6 +2843,12 @@ App.telegramApp = function() {
 
   function updateChatHeaderStatus(){
     const st = document.getElementById('chatHeaderStatus');
+    if(activeChatOther && activeChatOther.kind === 'group'){
+      const n = parseInt(activeChatOther.members_count, 10) || 0;
+      st.textContent = n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'участник' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'участника' : 'участников'));
+      st.className = 'chat-header-status offline';
+      return;
+    }
     if(activeChatOther && activeChatOther.other_online){
       st.textContent = 'в сети'; st.className = 'chat-header-status';
     } else {
@@ -2923,21 +2942,57 @@ App.telegramApp = function() {
     await loadMessages(activeChatId, oldestMsgId);
   }
 
+  // Цвета имён участников в группах (как в Telegram)
+  const NAME_COLORS = ['#e17076','#7bc862','#e5ca77','#65aadd','#a695e7','#ee7aae','#6ec9cb','#faa774'];
+  function voiceBars(seed, n){
+    let x = Number(seed) || 7, out = '';
+    for(let i = 0; i < n; i++){ x = (x * 9301 + 49297) % 233280; out += `<i style="height:${22 + Math.round((x / 233280) * 78)}%"></i>`; }
+    return out;
+  }
+  function fmtDur(sec){ sec = Math.max(0, Math.round(sec || 0)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
   function buildMessageEl(m, isNew){
     const isMine = m.sender_id === (myProfile && myProfile.user_id);
     const wrap = document.createElement('div');
-    wrap.className = 'msg-wrap ' + (isMine ? 'out' : 'in') + (isNew ? ' new-msg' : '');
     wrap.dataset.msgId = m.id;
+    wrap._msg = m;
+
+    if(m.system){
+      wrap.className = 'msg-wrap sys' + (isNew ? ' new-msg' : '');
+      wrap.innerHTML = `<div class="msg-system"><span>${escapeHtml(m.text || '')}</span></div>`;
+      return wrap;
+    }
+    wrap.className = 'msg-wrap ' + (isMine ? 'out' : 'in') + (isNew ? ' new-msg' : '');
 
     const timeStr = m.sent_at ? fmtTime(m.sent_at) : nowTime();
     const checkmarks = isMine ? checkmarkSvg(!!m.read_at) : '';
+    const isGroup = activeChatOther && activeChatOther.kind === 'group';
+    const sender = (!isMine && isGroup && m.sender_name)
+      ? `<div class="msg-sender" style="color:${NAME_COLORS[(Number(m.sender_id) || 0) % NAME_COLORS.length]}">${escapeHtml(m.sender_name)}</div>` : '';
+    const fwd = m.fwd_name ? `<div class="msg-fwd">Переслано от <b>${escapeHtml(m.fwd_name)}</b></div>` : '';
+    let reply = '';
+    if(m.reply_to_id){
+      const rt = m.reply_deleted ? 'Удалённое сообщение' : (m.reply_text || (m.reply_photo ? 'Фото' : (m.reply_voice ? 'Голосовое сообщение' : '')));
+      reply = `<div class="msg-reply" data-reply-to="${m.reply_to_id}"><b>${escapeHtml(m.reply_sender_name || 'Сообщение')}</b><span>${escapeHtml(rt)}</span></div>`;
+    }
+    const meta = `<div class="msg-meta">${m.edited_at ? '<span class="msg-edited">изм.</span>' : ''}<span class="msg-time">${timeStr}</span>${checkmarks}</div>`;
 
-    if(m.photo_url){
+    if(m.voice_url){
+      const src = m.voice_url.startsWith('/') ? API_BASE + m.voice_url : m.voice_url;
+      wrap.innerHTML = `<div class="bubble bubble-voice">${sender}${fwd}${reply}
+        <div class="voice" data-voice-src="${escapeHtml(src)}" data-voice-dur="${m.voice_duration || 0}">
+          <button type="button" class="voice-play" aria-label="Воспроизвести"><svg class="i-play" width="16" height="18" viewBox="0 0 16 18"><path d="M2 1.5v15l13-7.5z" fill="currentColor"/></svg><svg class="i-pause" width="14" height="16" viewBox="0 0 14 16"><rect x="1" y="1" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="9" y="1" width="4" height="14" rx="1.2" fill="currentColor"/></svg></button>
+          <div class="voice-body"><div class="voice-wave">${voiceBars(m.id, 28)}<div class="voice-prog"></div></div><span class="voice-dur">${fmtDur(m.voice_duration)}</span></div>
+        </div>${meta}</div>`;
+    } else if(m.photo_url){
       const photoSrc = m.photo_url.startsWith('/') ? API_BASE + m.photo_url : m.photo_url;
-      wrap.innerHTML = `<div class="bubble-photo"><img src="${photoSrc}" alt="Фото" loading="lazy"></div>`;
+      if(m.text || sender || fwd || reply){
+        wrap.innerHTML = `<div class="bubble bubble-media">${sender}${fwd}${reply}<div class="bubble-photo inner"><img src="${photoSrc}" alt="Фото" loading="lazy"></div>${m.text ? `<span class="bubble-text">${escapeHtml(m.text)}</span>` : ''}${meta}</div>`;
+      } else {
+        wrap.innerHTML = `<div class="bubble-photo"><img src="${photoSrc}" alt="Фото" loading="lazy"><div class="photo-meta">${m.edited_at ? 'изм. ' : ''}${timeStr}${checkmarks}</div></div>`;
+      }
     } else {
       const text = escapeHtml(m.text || '');
-      wrap.innerHTML = `<div class="bubble${m.system?' tg':''}"><span class="bubble-text">${text}</span><div class="msg-meta"><span class="msg-time">${timeStr}</span>${checkmarks}</div></div>`;
+      wrap.innerHTML = `<div class="bubble">${sender}${fwd}${reply}<span class="bubble-text">${text}</span>${meta}</div>`;
     }
     return wrap;
   }
@@ -2975,6 +3030,10 @@ App.telegramApp = function() {
     const input = document.getElementById('msgInput');
     const text = input.value.trim();
     if(!text || !activeChatId) return;
+    // Режим редактирования / ответа — telegram-plus.js
+    if(window.TGX_beforeSend && window.TGX_beforeSend(text)) return;
+    const replyToId = window.TGX_replyTo || null;
+    if(window.TGX_afterSend) window.TGX_afterSend();
 
     const sendBtn = document.querySelector('.msg-circle-btn');
     if(sendBtn){ sendBtn.classList.remove('pulse'); void sendBtn.offsetWidth; sendBtn.classList.add('pulse'); }
@@ -3001,7 +3060,7 @@ App.telegramApp = function() {
       try {
         const data = await apiRequest('/api/telegram/chats/' + chatIdAtSend + '/messages', {
           method: 'POST',
-          body: { text },
+          body: { text, replyToId: replyToId || undefined },
         });
         if(data.message.id != null) renderedMsgIds.add(data.message.id);
 
@@ -3982,6 +4041,7 @@ App.telegramApp = function() {
 
   function openOtherProfile(){
     if(!activeChatOther) return;
+    if(activeChatOther.kind === 'group'){ if(window.TGX_openGroupInfo) window.TGX_openGroupInfo(); return; }
     const o = activeChatOther;
 
     const heroPhoto = document.getElementById('opHeroPhoto');
@@ -4461,6 +4521,19 @@ App.telegramApp = function() {
   window.submitOnboard = submitOnboard;
   window.toggleDarkMode = toggleDarkMode;
   window.toggleWearCurrentGift = toggleWearCurrentGift;
+
+  // Мост для telegram-plus.js (редизайн списка чатов, меню сообщений, группы, голосовые)
+  window.TGX = {
+    get chats(){ return chatsCache; }, set chats(v){ chatsCache = v; },
+    get me(){ return myProfile; }, get activeChatId(){ return activeChatId; }, get activeChat(){ return activeChatOther; },
+    get token(){ return AUTH_TOKEN; }, API_BASE,
+    api: apiRequest, renderChats, loadChats, openChat, showToast, navigate, goBack, fmtTime, fmtDur,
+    avatarHtml, avatarStyle, colorForId, initialsFor, buildMessageEl, appendIncomingMessage, renderedMsgIds,
+    sendWS: (o) => { if(ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); },
+    autoGrowInput, compressImage, uploadImage, updateChatHeaderStatus, syncActiveChatMessages, showProfile, showNewChat,
+    openChatByHandle,
+  };
+  window.dispatchEvent(new Event('tgx-ready'));
 };
 
 App.instagramApp = function() {

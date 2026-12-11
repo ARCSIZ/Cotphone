@@ -67,11 +67,16 @@ function sendTo(userId, payload) {
  */
 async function broadcastToChatParticipants(chatId, payload, excludeUserId = null) {
   try {
-    const { rows } = await query('SELECT user_a, user_b FROM tg_chats WHERE id = $1', [chatId]);
-    if (rows.length === 0) return;
-    const { user_a, user_b } = rows[0];
-    for (const uid of [user_a, user_b]) {
-      if (uid === excludeUserId) continue;
+    // Участники чата (личного или группы) — tg_chat_members; для старых личных чатов — user_a/user_b.
+    const { rows } = await query(
+      `SELECT user_id FROM tg_chat_members WHERE chat_id = $1
+       UNION SELECT user_a FROM tg_chats WHERE id = $1 AND user_a IS NOT NULL
+       UNION SELECT user_b FROM tg_chats WHERE id = $1 AND user_b IS NOT NULL`,
+      [chatId]
+    );
+    for (const r of rows) {
+      const uid = Number(r.user_id);
+      if (uid === Number(excludeUserId)) continue;
       sendTo(uid, payload);
     }
   } catch (e) {
@@ -194,7 +199,7 @@ function attachWebSocketServer(server) {
       // разослать "печатает"/подделать read-события в чужой чат, просто зная его id.
       if ((msg.type === 'typing' || msg.type === 'stop_typing' || msg.type === 'read') && msg.chatId) {
         const membership = await query(
-          'SELECT id FROM tg_chats WHERE id = $1 AND (user_a = $2 OR user_b = $2)',
+          'SELECT chat_id AS id FROM tg_chat_members WHERE chat_id = $1 AND user_id = $2',
           [msg.chatId, userId]
         );
         if (membership.rows.length === 0) return;
@@ -230,6 +235,11 @@ function attachWebSocketServer(server) {
           await query(
             `UPDATE tg_messages SET read_at = now()
              WHERE chat_id = $1 AND sender_id != $2 AND read_at IS NULL`,
+            [msg.chatId, userId]
+          );
+          await query(
+            `UPDATE tg_chat_members SET last_read_id = GREATEST(last_read_id, COALESCE((SELECT max(id) FROM tg_messages WHERE chat_id = $1), 0))
+             WHERE chat_id = $1 AND user_id = $2`,
             [msg.chatId, userId]
           );
           broadcastToChatParticipants(msg.chatId, { type: 'read', chatId: msg.chatId, userId, readAt: nowIso }, userId);
