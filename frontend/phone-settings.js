@@ -27,7 +27,7 @@
   }
   const CUSTOM_KEY = 'phone_wallpapers_custom_v1'; // свои обои с устройства (сжатые JPEG data URL)
   const MAX_CUSTOM = 6;
-  const API_BASE = 'https://cotphone.fly.dev';
+  const API_BASE = window.CotphoneApiBase;
 
   // ── SVG-хелперы ────────────────────────────────────────────────
   function svgUri(svg) {

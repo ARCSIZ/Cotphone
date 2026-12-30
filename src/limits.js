@@ -14,8 +14,8 @@ const BUSINESS_PER_CHARACTER = 2;
 const FACTION_OWN_PER_ACCOUNT = 2;
 const FACTION_MEMBER_PER_CHARACTER = 3;
 
-async function businessSlotsUsed(personaId, { excludeBusinessId = null } = {}) {
-  const { rows } = await query(
+async function businessSlotsUsed(personaId, { excludeBusinessId = null, run = query } = {}) {
+  const { rows } = await run(
     `SELECT
        (SELECT count(*) FROM business_members m JOIN businesses b ON b.id = m.business_id AND b.status = 'approved'
          WHERE m.user_id = $1 AND ($2::bigint IS NULL OR m.business_id <> $2)) +
@@ -34,8 +34,8 @@ async function canHoldAnotherBusiness(personaId, opts) {
 }
 
 /** Сколько живых (pending/approved) фракций принадлежит персонажам аккаунта этой персоны. */
-async function factionsOwnedByAccount(personaId, { excludeFactionId = null } = {}) {
-  const { rows } = await query(
+async function factionsOwnedByAccount(personaId, { excludeFactionId = null, run = query } = {}) {
+  const { rows } = await run(
     `SELECT count(*)::int AS n FROM factions f
      JOIN users u ON u.id = f.owner_id
      WHERE COALESCE(u.owner_user_id, u.id) = (SELECT COALESCE(owner_user_id, id) FROM users WHERE id = $1)
@@ -46,8 +46,8 @@ async function factionsOwnedByAccount(personaId, { excludeFactionId = null } = {
   return rows[0].n;
 }
 
-async function factionMemberships(personaId) {
-  const { rows } = await query(
+async function factionMemberships(personaId, run = query) {
+  const { rows } = await run(
     `SELECT count(*)::int AS n FROM faction_members m JOIN factions f ON f.id = m.faction_id AND f.status = 'approved'
      WHERE m.user_id = $1`,
     [personaId]

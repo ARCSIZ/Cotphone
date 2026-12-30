@@ -1,3 +1,4 @@
+const { requireRank } = require('../roles');
 /**
  * Даркнет: анонимный форум и криминальные бизнесы.
  *  - На форуме у персонажа постоянный анонимный ник Ghost-XXXX (HMAC от id персонажа);
@@ -181,7 +182,7 @@ router.post('/biz/:id(\\d+)/leave', requireAuth, async (req, res) => {
 // ── Админка даркнета ──────────────────────────────────────────
 const admin = express.Router();
 admin.use(requireAuth, requireAdmin);
-admin.get('/forum', async (req, res) => {
+admin.get('/forum', requireRank('admin'), async (req, res) => {
   const { rows } = await query(
     `SELECT t.*, g.full_name AS author_character, a.tg_username AS author_tg,
             (SELECT count(*)::int FROM darknet_posts p WHERE p.thread_id = t.id) AS replies
@@ -190,23 +191,23 @@ admin.get('/forum', async (req, res) => {
      ORDER BY t.last_post_at DESC LIMIT 100`);
   return res.json({ threads: rows.map((t) => ({ ...t, author_nick: nick(t.author_id) })) });
 });
-admin.get('/forum/:id(\\d+)', async (req, res) => {
+admin.get('/forum/:id(\\d+)', requireRank('admin'), async (req, res) => {
   const { rows } = await query(
     `SELECT p.*, g.full_name AS author_character FROM darknet_posts p LEFT JOIN gov_applications g ON g.persona_user_id = p.author_id WHERE p.thread_id = $1 ORDER BY p.id`, [parseInt(req.params.id, 10)]);
   return res.json({ posts: rows.map((p) => ({ ...p, author_nick: nick(p.author_id) })) });
 });
-admin.post('/forum/:id(\\d+)/:op(delete|lock|unlock)', async (req, res) => {
+admin.post('/forum/:id(\\d+)/:op(delete|lock|unlock)', requireRank('admin'), async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const sql = { delete: 'UPDATE darknet_threads SET deleted_at = now() WHERE id = $1', lock: 'UPDATE darknet_threads SET locked = TRUE WHERE id = $1', unlock: 'UPDATE darknet_threads SET locked = FALSE WHERE id = $1' }[req.params.op];
   await query(sql, [id]);
   await query(`INSERT INTO admin_action_log (actor_id, action, details) VALUES ($1, $2, $3)`, [req.user.uid, 'dn_thread_' + req.params.op, JSON.stringify({ id })]).catch(() => {});
   return res.json({ ok: true });
 });
-admin.post('/forum/posts/:id(\\d+)/delete', async (req, res) => {
+admin.post('/forum/posts/:id(\\d+)/delete', requireRank('admin'), async (req, res) => {
   await query('UPDATE darknet_posts SET deleted_at = now() WHERE id = $1', [parseInt(req.params.id, 10)]);
   return res.json({ ok: true });
 });
-admin.post('/forum/ban/:uid(\\d+)', async (req, res) => {
+admin.post('/forum/ban/:uid(\\d+)', requireRank('admin'), async (req, res) => {
   await query('INSERT INTO darknet_forum_bans (user_id, banned_by) VALUES ($1, $2) ON CONFLICT DO NOTHING', [parseInt(req.params.uid, 10), req.user.uid]);
   await query(`INSERT INTO admin_action_log (actor_id, target_id, action) VALUES ($1, $2, 'dn_forum_ban')`, [req.user.uid, parseInt(req.params.uid, 10)]).catch(() => {});
   return res.json({ ok: true });

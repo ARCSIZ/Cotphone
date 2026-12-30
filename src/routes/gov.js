@@ -59,6 +59,13 @@ async function getLiveSlots(userId) {
 router.post('/applications', requireAuth, async (req, res) => {
   const formData = req.body?.formData;
   if (!formData || typeof formData !== 'object') return res.status(400).json({ error: 'form_data_required' });
+  if (typeof formData.birthDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(formData.birthDate)) {
+    return res.status(400).json({ error: 'invalid_birth_date' });
+  }
+  const birth = new Date(formData.birthDate + 'T00:00:00Z');
+  if (isNaN(birth) || birth > new Date() || birth.toISOString().slice(0,10) !== formData.birthDate) {
+    return res.status(400).json({ error: 'invalid_birth_date' });
+  }
   if (formData.photo !== undefined && formData.photo !== null && formData.photo !== '' && !isValidPhotoValue(formData.photo)) {
     return res.status(400).json({ error: 'invalid_photo' });
   }
@@ -277,80 +284,10 @@ const LICENSE_TYPES = ['weapon', 'armor'];
 // Анкета на лицензию — те же 4 вопроса для обоих типов, но третий/четвёртый
 // вопрос по смыслу зависит от license_type (класс брони либо вид оружия).
 // Валидируем на бэкенде, чтобы не доверять свободной форме с фронта.
-function validateLicenseFormData(licenseType, formData) {
-  if (!formData || typeof formData !== 'object') return 'form_data_required';
-  const hasCriminalRecord = formData.hasCriminalRecord;
-  if (hasCriminalRecord !== 'Да' && hasCriminalRecord !== 'Нет') return 'invalid_criminal_record';
-
-  const purpose = typeof formData.purpose === 'string' ? formData.purpose.trim() : '';
-  if (!purpose || purpose.length < 5 || purpose.length > 500) return 'invalid_purpose';
-
-  if (licenseType === 'armor') {
-    const cls = formData.armorClass;
-    if (typeof cls !== 'string' || !cls.trim() || cls.length > 50) return 'invalid_armor_class';
-  } else if (licenseType === 'weapon') {
-    const kind = formData.weaponType;
-    if (typeof kind !== 'string' || !kind.trim() || kind.length > 100) return 'invalid_weapon_type';
-  }
-  return null;
-}
-
-function cleanLicenseFormData(licenseType, formData) {
-  const clean = {
-    hasCriminalRecord: formData.hasCriminalRecord,
-    purpose: String(formData.purpose).trim().slice(0, 500),
-  };
-  if (licenseType === 'armor') clean.armorClass = String(formData.armorClass).trim().slice(0, 50);
-  if (licenseType === 'weapon') clean.weaponType = String(formData.weaponType).trim().slice(0, 100);
-  return clean;
-}
-
-/**
- * POST /api/gov/licenses
- * body: { characterCaseNumber, licenseType: 'weapon'|'armor', formData: {...} }
- * Подать заявку на лицензию от лица одного из СВОИХ одобренных персонажей.
- */
-router.post('/licenses', requireAuth, async (req, res) => {
-  const licenseType = req.body?.licenseType;
-  const caseNumber = req.body?.characterCaseNumber;
-  if (!LICENSE_TYPES.includes(licenseType)) return res.status(400).json({ error: 'invalid_license_type' });
-  if (!caseNumber || typeof caseNumber !== 'string') return res.status(400).json({ error: 'character_required' });
-
-  const formErr = validateLicenseFormData(licenseType, req.body?.formData);
-  if (formErr) return res.status(400).json({ error: formErr });
-
-  try {
-    const charRes = await query(
-      `SELECT id, user_id, status, full_name FROM gov_applications
-       WHERE case_number = $1 AND deleted_at IS NULL`,
-      [caseNumber]
-    );
-    if (charRes.rows.length === 0) return res.status(404).json({ error: 'character_not_found' });
-    const character = charRes.rows[0];
-    if (character.user_id !== req.user.uid) return res.status(403).json({ error: 'forbidden' });
-    if (character.status !== 'approved') return res.status(409).json({ error: 'character_not_approved' });
-
-    const cleanData = cleanLicenseFormData(licenseType, req.body.formData);
-
-    const { rows } = await query(
-      `INSERT INTO gov_licenses (user_id, character_id, license_type, form_data, status)
-       VALUES ($1, $2, $3, $4, 'pending')
-       RETURNING id, character_id, license_type, form_data, status, submitted_at`,
-      [req.user.uid, character.id, licenseType, JSON.stringify(cleanData)]
-    );
-    return res.status(201).json({ license: rows[0] });
-  } catch (e) {
-    if (e.code === '23505' && String(e.constraint || '').startsWith('idx_gov_licenses_active_unique')) {
-      return res.status(409).json({ error: 'license_already_active' });
-    }
-    console.error('[gov/licenses POST] error:', e);
-    return res.status(500).json({ error: 'server_error' });
-  }
+router.post('/licenses', requireAuth, (req, res) => {
+  res.status(410).json({ error: 'license_form_moved', path: '/api/rp/gov' });
 });
 
-/**
- * GET /api/gov/licenses/mine — все лицензии всех МОИХ персонажей.
- */
 router.get('/licenses/mine', requireAuth, async (req, res) => {
   try {
     const { rows } = await query(

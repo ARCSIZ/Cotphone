@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<script src="api-config.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Карта</title>
@@ -196,7 +197,7 @@ html,body{ height:100%; overflow:hidden; background:#0a0a0f; font-family:-apple-
   <div style="display:flex;align-items:center;">
     <span class="refresh-dot" id="refreshDot"></span>
     <span class="header-count" id="playerCount">0 онлайн</span>
-    <span class="next-update" id="nextUpdate"></span>
+    <span class="next-update" id="nextUpdate"></span><span id="rpMapStatus" aria-live="polite"></span>
   </div>
 </div>
 
@@ -233,7 +234,8 @@ html,body{ height:100%; overflow:hidden; background:#0a0a0f; font-family:-apple-
   </div>
 </div>
 
-<script src="main.js"></script>
+<script src="app-shared.js"></script>
+<script src="map-app.js"></script>
 
 <div class="banned-overlay hidden" id="bannedOverlay">
   <div class="banned-icon">

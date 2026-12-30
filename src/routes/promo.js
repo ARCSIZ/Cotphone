@@ -1,3 +1,4 @@
+const { requireRank } = require('../roles');
 /**
  * Промокоды — фразы вроде «PROMO2027», которые выпускает админка.
  *
@@ -154,7 +155,7 @@ router.post('/redeem', requireAuth, async (req, res) => {
 
 // ── Админка ────────────────────────────────────────────────────
 const admin = express.Router();
-admin.use(requireAuth, requireAdmin);
+admin.use(requireAuth, requireAdmin, requireRank('economy'));
 const isTech = (req) => req.user.role === 'tech_admin';
 
 async function logAction(actorId, action, details) {

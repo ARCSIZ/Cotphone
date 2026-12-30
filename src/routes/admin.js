@@ -1,4 +1,5 @@
 const express = require('express');
+const { ROLE_RANK, atLeast, requireRank } = require('../roles');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { pool, query } = require('../db/pool');
 const {
@@ -107,6 +108,7 @@ router.get('/me', async (req, res) => {
   return res.json({
     role,
     permissions: {
+      rank: ROLE_RANK[role],
       canManageMoney: canManageMoney(role),
       canDeleteCharacter: canDeleteCharacter(role),
       canBan: canBan(role),
@@ -341,7 +343,7 @@ router.delete('/applications/:caseNumber', async (req, res) => {
 // ────────────────────────────────────────────────────────────────
 
 /** GET /api/admin/factions?status=pending|approved|rejected — заявки/фракции с инфо о владельце */
-router.get('/factions', async (req, res) => {
+router.get('/factions', requireRank('admin'), async (req, res) => {
   const status = req.query.status;
   try {
     const params = [];
@@ -373,7 +375,7 @@ router.get('/factions', async (req, res) => {
  * PATCH /api/admin/factions/:id — одобрить или отклонить заявку на фракцию.
  * При одобрении владелец сразу становится участником со ролью 'owner'.
  */
-router.patch('/factions/:id', async (req, res) => {
+router.patch('/factions/:id', requireRank('admin'), async (req, res) => {
   const factionId = parseInt(req.params.id, 10);
   const status = req.body?.status;
   if (!Number.isInteger(factionId)) return res.status(400).json({ error: 'invalid_faction_id' });
@@ -486,7 +488,7 @@ router.patch('/factions/:id', async (req, res) => {
 });
 
 /** DELETE /api/admin/factions/:id — расформировать фракцию полностью */
-router.delete('/factions/:id', async (req, res) => {
+router.delete('/factions/:id', requireRank('curator'), async (req, res) => {
   const factionId = parseInt(req.params.id, 10);
   if (!Number.isInteger(factionId)) return res.status(400).json({ error: 'invalid_faction_id' });
   try {
@@ -512,7 +514,7 @@ router.delete('/factions/:id', async (req, res) => {
 // ────────────────────────────────────────────────────────────────
 
 /** GET /api/admin/crime-factions?status=pending|approved|rejected */
-router.get('/crime-factions', async (req, res) => {
+router.get('/crime-factions', requireRank('admin'), async (req, res) => {
   const status = req.query.status;
   try {
     const params = [];
@@ -544,7 +546,7 @@ router.get('/crime-factions', async (req, res) => {
  * PATCH /api/admin/crime-factions/:id — одобрить или отклонить заявку на банду.
  * При одобрении владелец сразу становится участником со ролью 'owner'.
  */
-router.patch('/crime-factions/:id', async (req, res) => {
+router.patch('/crime-factions/:id', requireRank('admin'), async (req, res) => {
   const factionId = parseInt(req.params.id, 10);
   const status = req.body?.status;
   if (!Number.isInteger(factionId)) return res.status(400).json({ error: 'invalid_faction_id' });
@@ -652,7 +654,7 @@ router.patch('/crime-factions/:id', async (req, res) => {
 });
 
 /** DELETE /api/admin/crime-factions/:id — расформировать банду полностью */
-router.delete('/crime-factions/:id', async (req, res) => {
+router.delete('/crime-factions/:id', requireRank('curator'), async (req, res) => {
   const factionId = parseInt(req.params.id, 10);
   if (!Number.isInteger(factionId)) return res.status(400).json({ error: 'invalid_faction_id' });
   try {
@@ -827,7 +829,7 @@ router.patch('/business/:id', async (req, res) => {
 });
 
 /** DELETE /api/admin/business/:id — удалить бизнес полностью */
-router.delete('/business/:id', async (req, res) => {
+router.delete('/business/:id', requireRank('curator'), async (req, res) => {
   const businessId = parseInt(req.params.id, 10);
   if (!Number.isInteger(businessId)) return res.status(400).json({ error: 'invalid_business_id' });
   try {
@@ -986,7 +988,7 @@ router.patch('/licenses/:id', async (req, res) => {
  * одной из живых анкет пользователя) — удобно пробить игрока по игровому
  * нику, если он уже подавал анкету на персонажа.
  */
-router.get('/users', async (req, res) => {
+router.get('/users', requireRank('admin'), async (req, res) => {
   const q = (req.query.q || '').trim();
   try {
     const params = [];
@@ -1028,61 +1030,28 @@ router.get('/users', async (req, res) => {
 });
 
 /** GET /api/admin/users/:userId/characters — все персонажи (слоты) пользователя, для карточки в админке */
-router.get('/users/:userId/characters', async (req, res) => {
-  const userId = parseInt(req.params.userId, 10);
-  if (!Number.isInteger(userId)) return res.status(400).json({ error: 'invalid_user_id' });
+router.get('/users/:userId/characters', requireRank('economy'), async (req, res) => {
+  const userId = Number(req.params.userId);
+  if (!Number.isSafeInteger(userId) || userId < 1) return res.status(400).json({ error: 'invalid_user_id' });
   try {
     const { rows } = await query(
-      `SELECT DISTINCT ON (slot) id, slot, case_number, full_name, form_data, status,
-              passport_number, reviewed_at, submitted_at, deleted_at
-       FROM gov_applications
-       WHERE user_id = $1
-       ORDER BY slot ASC, submitted_at DESC`,
-      [userId]
+      `SELECT DISTINCT ON (g.slot) g.*, w.usd_balance,
+         (SELECT json_agg(json_build_object('id', b.id, 'name', b.name, 'role', m.role))
+          FROM business_members m JOIN businesses b ON b.id = m.business_id AND b.status = 'approved'
+          WHERE m.user_id = g.persona_user_id) AS businesses,
+         (SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'role', m.role))
+          FROM faction_members m JOIN factions f ON f.id = m.faction_id AND f.status = 'approved'
+          WHERE m.user_id = g.persona_user_id) AS factions
+       FROM gov_applications g LEFT JOIN wallets w ON w.user_id = g.persona_user_id
+       WHERE g.user_id = $1 ORDER BY g.slot, g.submitted_at DESC`, [userId]
     );
-    return res.json({ characters: rows.filter(r => !r.deleted_at) });
-  } catch (e) {
-    console.error('[admin/users/:id/characters] error:', e);
-    return res.status(500).json({ error: 'server_error' });
-  }
-});
-
-/**
- * POST /api/admin/users/:userId/adjust-balance
- * body: { amount: number, note?: string }  — amount может быть отрицательным (списание)
- * Доступно всем трём ролям (tech_admin, owner, admin).
- */
-/**
- * GET /api/admin/users/:userId/characters — персонажи аккаунта с их «телефонами»:
- * баланс, бизнесы, фракции. Нужен админке, чтобы начислять деньги конкретному персонажу.
- */
-router.get('/users/:userId/characters', async (req, res) => {
-  const userId = parseInt(req.params.userId, 10);
-  if (!Number.isInteger(userId)) return res.status(400).json({ error: 'invalid_params' });
-  try {
-    const { rows } = await query(
-      `SELECT g.id, g.slot, g.full_name, g.status, g.passport_number, g.persona_user_id,
-              w.usd_balance,
-              (SELECT json_agg(json_build_object('id', b.id, 'name', b.name, 'role', m.role))
-                 FROM business_members m JOIN businesses b ON b.id = m.business_id AND b.status = 'approved'
-                WHERE m.user_id = g.persona_user_id) AS businesses,
-              (SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'role', m.role))
-                 FROM faction_members m JOIN factions f ON f.id = m.faction_id AND f.status = 'approved'
-                WHERE m.user_id = g.persona_user_id) AS factions
-       FROM gov_applications g
-       LEFT JOIN wallets w ON w.user_id = g.persona_user_id
-       WHERE g.user_id = $1 AND g.deleted_at IS NULL
-       ORDER BY g.slot, g.submitted_at DESC`,
-      [userId]
-    );
-    return res.json({ characters: rows.map((r) => ({
-      id: Number(r.id), slot: r.slot, fullName: r.full_name, status: r.status, passportNumber: r.passport_number,
-      personaUserId: r.persona_user_id ? Number(r.persona_user_id) : null,
-      balance: r.usd_balance != null ? Number(r.usd_balance) : null,
+    return res.json({ characters: rows.filter(r => !r.deleted_at).map(r => ({
+      ...r, fullName: r.full_name, passportNumber: r.passport_number,
+      personaUserId: r.persona_user_id, balance: r.usd_balance,
       businesses: r.businesses || [], factions: r.factions || [],
     })) });
   } catch (e) {
-    console.error('[admin/characters] error:', e);
+    console.error('[admin/characters]', e.message);
     return res.status(500).json({ error: 'server_error' });
   }
 });
@@ -1230,21 +1199,13 @@ router.post('/users/:userId/ban', async (req, res) => {
   const reason = req.body?.reason ? String(req.body.reason).slice(0, 300) : null;
 
   try {
-    // Нельзя забанить того, чья роль равна или выше по иерархии (защита от бана
-    // owner-ом другого owner-а, или кого угодно баном самого tech_admin).
-    const targetRes = await query('SELECT role FROM users WHERE id = $1', [userId]);
-    if (targetRes.rows.length === 0) return res.status(404).json({ error: 'not_found' });
-    const targetRole = targetRes.rows[0].role;
-    const RANK = { user: 0, admin: 1, owner: 2, tech_admin: 3 };
-    if (RANK[targetRole] >= RANK[req.user.role] && userId !== req.user.uid) {
-      return res.status(403).json({ error: 'cannot_ban_equal_or_higher_role' });
-    }
-
     const { rows } = await query(
       `UPDATE users SET is_banned = true, banned_at = now(), banned_by = $2, ban_reason = $3
-       WHERE id = $1 RETURNING id, tg_id, is_banned`,
-      [userId, req.user.uid, reason]
+       WHERE id = $1 AND owner_user_id IS NULL
+         AND role = ANY($4::text[]) RETURNING id, tg_id, is_banned`,
+      [userId, req.user.uid, reason, Object.keys(ROLE_RANK).filter(role => ROLE_RANK[role] < ROLE_RANK[req.user.role])]
     );
+    if (!rows.length) return res.status(403).json({ error: 'cannot_manage_target' });
     await logAction(req.user.uid, userId, 'ban', { reason });
     (async () => {
       try {
@@ -1269,10 +1230,11 @@ router.post('/users/:userId/unban', async (req, res) => {
   try {
     const { rows } = await query(
       `UPDATE users SET is_banned = false, banned_at = NULL, banned_by = NULL, ban_reason = NULL
-       WHERE id = $1 RETURNING id, tg_id, is_banned`,
-      [userId]
+       WHERE id = $1 AND owner_user_id IS NULL
+         AND role = ANY($2::text[]) RETURNING id, tg_id, is_banned`,
+      [userId, Object.keys(ROLE_RANK).filter(role => ROLE_RANK[role] < ROLE_RANK[req.user.role])]
     );
-    if (rows.length === 0) return res.status(404).json({ error: 'not_found' });
+    if (!rows.length) return res.status(403).json({ error: 'cannot_manage_target' });
     await logAction(req.user.uid, userId, 'unban', null);
     (async () => {
       try {
@@ -1303,10 +1265,10 @@ router.post('/users/:userId/role', async (req, res) => {
   const userId = parseInt(req.params.userId, 10);
   const newRole = req.body?.role;
   if (!Number.isInteger(userId)) return res.status(400).json({ error: 'invalid_user_id' });
-  if (!['owner', 'admin', 'user'].includes(newRole)) return res.status(400).json({ error: 'invalid_role' });
+  if (!Object.hasOwn(ROLE_RANK, newRole) || newRole === 'tech_admin') return res.status(400).json({ error: 'invalid_role' });
 
   try {
-    const targetRes = await query('SELECT role, role_locked FROM users WHERE id = $1', [userId]);
+    const targetRes = await query('SELECT role, role_locked FROM users WHERE id = $1 AND owner_user_id IS NULL', [userId]);
     if (targetRes.rows.length === 0) return res.status(404).json({ error: 'not_found' });
     const currentRole = targetRes.rows[0].role;
 
@@ -1326,17 +1288,20 @@ router.post('/users/:userId/role', async (req, res) => {
 
     // Проверяем право: либо на выдачу newRole, либо (если снимаем роль) на
     // управление той ролью, которая у пользователя есть СЕЙЧАС.
-    const roleToCheck = newRole === 'user' ? currentRole : newRole;
-    if (roleToCheck !== 'user' && !canGrantRole(req.user.role, roleToCheck)) {
+    if (!canManageRoles(req.user.role) ||
+        (currentRole !== 'user' && !canGrantRole(req.user.role, currentRole)) ||
+        (newRole !== 'user' && !canGrantRole(req.user.role, newRole))) {
       return res.status(403).json({ error: 'insufficient_role' });
     }
 
-    const finalRole = newRole === 'user' ? 'user' : newRole;
+    const finalRole = newRole;
     const { rows } = await query(
-      `UPDATE users SET role = $2, is_admin = $3 WHERE id = $1
+      `UPDATE users SET role = $2, is_admin = $3 WHERE id = $1 AND role = $4
+         AND ($2 = 'user' OR role_locked IS NOT TRUE)
        RETURNING id, tg_id, tg_username, role, is_admin`,
-      [userId, finalRole, finalRole !== 'user']
+      [userId, finalRole, finalRole !== 'user', currentRole]
     );
+    if (!rows.length) return res.status(409).json({ error: 'role_changed' });
     await logAction(req.user.uid, userId, newRole === 'user' ? 'revoke_role' : 'grant_role', {
       previousRole: currentRole, newRole: finalRole,
     });
@@ -1423,7 +1388,7 @@ router.post('/users/:userId/president', async (req, res) => {
  * body: { flagged: boolean, note?: string }
  * Доступно всем трём ролям (это не бан, просто заметка для администрации).
  */
-router.post('/users/:userId/flag', async (req, res) => {
+router.post('/users/:userId/flag', requireRank('admin'), async (req, res) => {
   const userId = parseInt(req.params.userId, 10);
   if (!Number.isInteger(userId)) return res.status(400).json({ error: 'invalid_user_id' });
   const flagged = !!req.body?.flagged;
@@ -1462,7 +1427,7 @@ router.post('/users/:userId/flag', async (req, res) => {
  * последние посты в Instagram-клоне, действия администрации над ним.
  * Экономит админу переключение между тремя разделами при разборе жалобы/спора.
  */
-router.get('/users/:userId/audit', async (req, res) => {
+router.get('/users/:userId/audit', requireRank('curator'), async (req, res) => {
   const userId = parseInt(req.params.userId, 10);
   if (!Number.isInteger(userId)) return res.status(400).json({ error: 'invalid_user_id' });
   try {
@@ -1537,7 +1502,7 @@ router.get('/users/:userId/audit', async (req, res) => {
  * Доступно всем трём ролям администрации. Отправка идёт пачками, чтобы не
  * упереться в rate limit Telegram (не более ~30 сообщений/сек).
  */
-router.post('/broadcast', async (req, res) => {
+router.post('/broadcast', requireRank('curator'), async (req, res) => {
   const text = (req.body?.text || '').trim();
   if (!text) return res.status(400).json({ error: 'text_required' });
   if (text.length > 2000) return res.status(400).json({ error: 'text_too_long' });
@@ -1584,7 +1549,7 @@ router.post('/broadcast', async (req, res) => {
 // ────────────────────────────────────────────────────────────────
 
 /** GET /api/admin/instagram/posts?q=&limit= — список постов для модерации (поиск по автору/подписи) */
-router.get('/instagram/posts', async (req, res) => {
+router.get('/instagram/posts', requireRank('admin'), async (req, res) => {
   const q = (req.query.q || '').trim();
   const limit = Math.min(parseInt(req.query.limit, 10) || 50, 200);
   try {
@@ -1612,7 +1577,7 @@ router.get('/instagram/posts', async (req, res) => {
 });
 
 /** DELETE /api/admin/instagram/posts/:id — удалить любой пост (модерация), в отличие от /api/instagram/posts/:id (только свой) */
-router.delete('/instagram/posts/:id', async (req, res) => {
+router.delete('/instagram/posts/:id', requireRank('admin'), async (req, res) => {
   const postId = parseInt(req.params.id, 10);
   if (!Number.isInteger(postId)) return res.status(400).json({ error: 'invalid_post_id' });
   try {
@@ -1638,7 +1603,7 @@ router.delete('/instagram/posts/:id', async (req, res) => {
 // ────────────────────────────────────────────────────────────────
 
 /** GET /api/admin/darknet/listings?q=&limit= — список объявлений для модерации (поиск по названию/продавцу) */
-router.get('/darknet/listings', async (req, res) => {
+router.get('/darknet/listings', requireRank('admin'), async (req, res) => {
   const q = (req.query.q || '').trim();
   const limit = Math.min(parseInt(req.query.limit, 10) || 50, 200);
   try {
@@ -1665,7 +1630,7 @@ router.get('/darknet/listings', async (req, res) => {
 });
 
 /** DELETE /api/admin/darknet/listings/:id — удалить любое объявление (модерация), в отличие от /api/darknet/listings/:id (только свой продавец) */
-router.delete('/darknet/listings/:id', async (req, res) => {
+router.delete('/darknet/listings/:id', requireRank('admin'), async (req, res) => {
   const listingId = parseInt(req.params.id, 10);
   if (!Number.isInteger(listingId)) return res.status(400).json({ error: 'invalid_listing_id' });
   try {
@@ -1698,7 +1663,7 @@ router.delete('/darknet/listings/:id', async (req, res) => {
  *  - targetQuery: поиск по @username/имени/tg_id цели действия
  *  - from/to: диапазон дат (ISO), включительно
  */
-router.get('/log', async (req, res) => {
+router.get('/log', requireRank('curator'), async (req, res) => {
   const limit = Math.min(parseInt(req.query.limit, 10) || 50, 500);
   const { action, actorId, targetQuery, from, to } = req.query;
   try {
@@ -1748,7 +1713,7 @@ router.get('/log', async (req, res) => {
  * GET /api/admin/log/actions — список различных action, встречавшихся в журнале
  * (для выпадающего списка фильтра на фронте, чтобы не хардкодить набор).
  */
-router.get('/log/actions', async (req, res) => {
+router.get('/log/actions', requireRank('curator'), async (req, res) => {
   try {
     const { rows } = await query('SELECT DISTINCT action FROM admin_action_log ORDER BY action');
     return res.json({ actions: rows.map(r => r.action) });
@@ -1764,7 +1729,10 @@ router.get('/log/actions', async (req, res) => {
  * Используется и веб-панелью, и командой /me бота (см. botPolling.js).
  */
 router.get('/stats/:userId', async (req, res) => {
-  const userId = parseInt(req.params.userId, 10);
+  const userId = req.params.userId === 'me' ? Number(req.user.uid) : Number(req.params.userId);
+  if (userId !== Number(req.user.uid) && !atLeast(req.user.role, 'curator')) {
+    return res.status(403).json({ error: 'insufficient_role' });
+  }
   if (!Number.isInteger(userId)) return res.status(400).json({ error: 'invalid_user_id' });
   try {
     const { rows } = await query(
@@ -1841,7 +1809,7 @@ router.post('/maintenance', async (req, res) => {
 // ЖУРНАЛ ПЕРЕПИСОК Telegram-клона (безопасность): отправка, правка,
 // удаление, пересылка, группы. Удалённые сообщения видны админам.
 // ────────────────────────────────────────────────────────────────
-router.get('/tg-log', async (req, res) => {
+router.get('/tg-log', requireRank('supervisor'), async (req, res) => {
   const limit = Math.min(parseInt(req.query.limit, 10) || 100, 300);
   const before = parseInt(req.query.before, 10) || null;
   const params = [];
@@ -1878,7 +1846,7 @@ router.get('/tg-log', async (req, res) => {
 });
 
 /** Переписка целиком (включая удалённые) — для разбора жалоб. */
-router.get('/tg-chats/:chatId/messages', async (req, res) => {
+router.get('/tg-chats/:chatId/messages', requireRank('supervisor'), async (req, res) => {
   const chatId = parseInt(req.params.chatId, 10);
   try {
     const members = await query(
@@ -1899,7 +1867,7 @@ router.get('/tg-chats/:chatId/messages', async (req, res) => {
 });
 
 /** Удалить сообщение у всех (модерация). */
-router.post('/tg-messages/:id/delete', async (req, res) => {
+router.post('/tg-messages/:id/delete', requireRank('supervisor'), async (req, res) => {
   const id = parseInt(req.params.id, 10);
   try {
     const { rows } = await query('UPDATE tg_messages SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING id, chat_id, text', [id]);
@@ -1917,7 +1885,7 @@ router.post('/tg-messages/:id/delete', async (req, res) => {
 
 
 /** Instagram Direct: последние сообщения (включая удалённые) — для разбора жалоб. */
-router.get('/ig-dm', async (req, res) => {
+router.get('/ig-dm', requireRank('supervisor'), async (req, res) => {
   const params = [];
   let where = '';
   if (req.query.q) { params.push('%' + String(req.query.q).slice(0, 100) + '%'); where = `WHERE m.text ILIKE $1 OR s.handle ILIKE $1 OR r.handle ILIKE $1`; }
@@ -1944,7 +1912,7 @@ router.get('/ig-dm', async (req, res) => {
 // ────────────────────────────────────────────────────────────────
 // ПОЧТА CotCloud: вся переписка (включая удалённые) + удаление
 // ────────────────────────────────────────────────────────────────
-router.get('/mail', async (req, res) => {
+router.get('/mail', requireRank('supervisor'), async (req, res) => {
   const params = [];
   let where = '';
   if (req.query.q) { params.push('%' + String(req.query.q).slice(0, 100) + '%'); where = 'WHERE from_addr ILIKE $1 OR to_addr ILIKE $1 OR subject ILIKE $1 OR body ILIKE $1'; }
@@ -1965,7 +1933,7 @@ router.get('/mail', async (req, res) => {
     return res.status(500).json({ error: 'server_error' });
   }
 });
-router.post('/mail/:id/delete', async (req, res) => {
+router.post('/mail/:id/delete', requireRank('supervisor'), async (req, res) => {
   const id = parseInt(req.params.id, 10);
   try {
     const { rows } = await query('UPDATE mail_messages SET deleted_by_admin_at = now(), deleted_by_admin_id = $2 WHERE id = $1 AND deleted_by_admin_at IS NULL RETURNING id, from_addr, to_addr, subject', [id, req.user.uid]);
@@ -1981,7 +1949,7 @@ router.post('/mail/:id/delete', async (req, res) => {
 // ────────────────────────────────────────────────────────────────
 // ПРЕДМЕТЫ: каталог и выдача персонажам (инвентарь — routes/inventory.js)
 // ────────────────────────────────────────────────────────────────
-router.get('/items', async (req, res) => {
+router.get('/items', requireRank('economy'), async (req, res) => {
   try {
     const { rows } = await query('SELECT * FROM item_types ORDER BY id DESC');
     const log = await query(
@@ -1991,7 +1959,7 @@ router.get('/items', async (req, res) => {
     return res.json({ items: rows, log: log.rows });
   } catch (e) { return res.status(500).json({ error: 'server_error' }); }
 });
-router.post('/items', async (req, res) => {
+router.post('/items', requireRank('curator'), async (req, res) => {
   if (!canManageMoney(req.user.role)) return res.status(403).json({ error: 'insufficient_role' });
   const b = req.body || {};
   const name = String(b.name || '').trim().slice(0, 60);

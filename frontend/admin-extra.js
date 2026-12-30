@@ -257,7 +257,9 @@
         <div><label>Можно передавать</label><select class="ax-in" id="itTrade"><option value="1">Да</option><option value="0">Нет</option></select></div>
       </div><button class="ax-btn pri" id="itCreate" style="width:100%;padding:12px">Создать предмет</button></div>
       <div id="itList"><div class="ax-empty">Загрузка…</div></div>`;
-    el.querySelector('#itCreate').addEventListener('click', async (e) => {
+    const create = el.querySelector('#itCreate');
+    if ((window.__adminPerms?.().rank || 0) < 4) create.closest('.ax-card')?.remove();
+    create.addEventListener('click', async (e) => {
       const b = e.currentTarget; if (b.disabled) return; b.disabled = true;
       try {
         await api('/api/admin/items', { method: 'POST', body: { name: el.querySelector('#itName').value, description: el.querySelector('#itDesc').value, icon: el.querySelector('#itIcon').value, color: el.querySelector('#itColor').value, maxStack: el.querySelector('#itMax').value, tradable: el.querySelector('#itTrade').value === '1' } });

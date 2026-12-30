@@ -7,7 +7,7 @@
   'use strict';
   if (document.body.dataset.page !== 'instagram') return;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const API = (window.PhoneSettings && window.PhoneSettings.API_BASE) || 'https://cotphone.fly.dev';
+  const API = (window.PhoneSettings && window.PhoneSettings.API_BASE) || window.CotphoneApiBase;
   let G = null;
 
   const css = document.createElement('style');

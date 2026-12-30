@@ -56,6 +56,7 @@ const pool = new Pool({
   ssl,
   max: 10,
   idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 5000,
 });
 
 pool.on('error', (err) => {
@@ -71,25 +72,17 @@ async function initSchema() {
   const schemaPath = path.join(__dirname, 'schema.sql');
   const sql = fs.readFileSync(schemaPath, 'utf8');
 
-  // Раньше весь файл выполнялся одним pool.query(sql) — если один statement
-  // посередине падал (как было с CREATE INDEX на ещё не добавленной колонке),
-  // все последующие ALTER/CREATE после него молча не выполнялись, причём
-  // это повторялось при каждом рестарте сервера. Разбиваем на отдельные
-  // statement'ы и выполняем по одному, чтобы одна проблемная миграция
-  // не блокировала остальные.
-  const statements = sql
-    .split(/;\s*(?:\n|$)/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  for (const statement of statements) {
-    try {
-      await pool.query(statement);
-    } catch (e) {
-      console.error('[db] schema statement failed:', e.message, '\n  statement:', statement.slice(0, 120).replace(/\n/g, ' '));
-      // Продолжаем со следующими statement'ами вместо обрыва всей миграции —
-      // одна неудачная строка не должна блокировать остальные таблицы/индексы/колонки.
-    }
+  // Run the whole SQL script in one transaction so startup cannot use a partial schema.
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(sql);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
   }
   console.log('[db] schema ensured');
 }

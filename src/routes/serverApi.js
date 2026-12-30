@@ -276,6 +276,7 @@ router.post('/pay', requireServerKey, async (req, res) => {
  * Данные хранятся в памяти (Map) — при рестарте сервера сбрасываются,
  * что нормально: Lua перешлёт их на следующем тике.
  */
+let lastLocationUpdate = null;
 const playerLocations = new Map(); // nick -> { nick, x, z, rpName, photo, updatedAt }
 const LOCATION_TTL_MS = 15_000;   // игрок пропадает с карты через 15 сек без обновления
                                    // (Lua-бот шлёт координаты каждые 5 сек, так что
@@ -292,8 +293,10 @@ router.post('/locations', requireServerKey, async (req, res) => {
   if (!Array.isArray(players)) return res.status(400).json({ error: 'players_array_required' });
 
   const now = Date.now();
-  for (const p of players) {
-    const nick = String(p.nick || '').trim();
+  lastLocationUpdate = now;
+  for (const [key, value] of playerLocations) if (now - value.updatedAt >= LOCATION_TTL_MS) playerLocations.delete(key);
+  for (const p of players.slice(0, 250)) {
+    const nick = String(p?.nick || '').trim().slice(0, 32);
     if (!nick) continue;
     if (MAP_EXCLUDE_NICKS.has(nick.toLowerCase())) continue;
     const x = Number(p.x);
@@ -339,7 +342,7 @@ router.get('/locations', requireAuth, (req, res) => {
   for (const [, p] of playerLocations) {
     if (now - p.updatedAt < LOCATION_TTL_MS) alive.push(p);
   }
-  return res.json({ players: alive });
+  return res.json({ players: alive, lastUpdatedAt: lastLocationUpdate, connected: lastLocationUpdate !== null && now-lastLocationUpdate < LOCATION_TTL_MS });
 });
 
 function escapeHtml(str) {
