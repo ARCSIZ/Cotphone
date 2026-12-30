@@ -66,7 +66,7 @@ async function sendWelcome(chatId, firstName) {
 async function handleMeCommand(chatId, fromTgId) {
   try {
     const userRes = await query('SELECT id, role, is_admin FROM users WHERE tg_id = $1', [fromTgId]);
-    if (userRes.rows.length === 0 || !(isStaff(userRes.rows[0].role) || userRes.rows[0].is_admin)) {
+    if (userRes.rows.length === 0 || !isStaff(userRes.rows[0].role)) {
       await tgCall('sendMessage', { chat_id: chatId, text: 'Эта команда доступна только администрации.' });
       return;
     }

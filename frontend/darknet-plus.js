@@ -175,6 +175,14 @@
     el.querySelectorAll('[data-kick]').forEach((k) => k.addEventListener('click', async () => {
       try { await D().api('/api/dn/biz/' + b.id + '/members/' + k.closest('[data-uid]').dataset.uid, { method: 'DELETE' }); await reload(); } catch (e) { D().toast(errText(e)); }
     }));
+    if (owner) {
+      const transfer = document.createElement('button');
+      transfer.className = 'dn-btn';
+      transfer.type = 'button';
+      transfer.textContent = 'Передать владение';
+      el.append(transfer);
+      window.RpLinks?.bind(transfer, 'crime_business', b.id, D().api, D().toast);
+    }
     const leave = el.querySelector('#bzLeave');
     if (leave) leave.addEventListener('click', async () => {
       if (!confirm('Выйти из бизнеса?')) return;

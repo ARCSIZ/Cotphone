@@ -28,39 +28,35 @@ const JPEG_QUALITY = 82;
 const WEBP_QUALITY = 82;
 
 async function compressImage(buffer, mime) {
-  // Анимированные GIF пережимать через sharp нельзя без потери анимации (sharp по
-  // умолчанию берёт только первый кадр) — оставляем GIF как есть, не трогаем.
-  if (mime === 'image/gif') return { buffer, mime };
-
-  try {
-    const img = sharp(buffer, { failOn: 'none' }).rotate(); // .rotate() без аргументов = авто-поворот по EXIF
-    const meta = await img.metadata();
-    const needsResize = meta.width > MAX_DIMENSION || meta.height > MAX_DIMENSION;
-    const resized = needsResize
-      ? img.resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: 'inside', withoutEnlargement: true })
-      : img;
-
-    if (mime === 'image/png') {
-      // PNG чаще всего используется для аватарок/скриншотов с прозрачностью — сохраняем
-      // формат (чтобы не потерять альфа-канал), но всё равно ужимаем компрессией.
-      const out = await resized.png({ compressionLevel: 8 }).toBuffer();
-      return { buffer: out, mime: 'image/png' };
-    }
-    if (mime === 'image/webp') {
-      const out = await resized.webp({ quality: WEBP_QUALITY }).toBuffer();
-      return { buffer: out, mime: 'image/webp' };
-    }
-    // JPEG и всё остальное — перекодируем в JPEG с разумным качеством, это даёт
-    // наибольший выигрыш в размере для обычных фотографий с телефона.
-    const out = await resized.jpeg({ quality: JPEG_QUALITY, mozjpeg: true }).toBuffer();
-    return { buffer: out, mime: 'image/jpeg' };
-  } catch (e) {
-    // Файл прошёл fileFilter по MIME, но почему-то не распарсился как валидное
-    // изображение (битый файл, не то что заявлено в Content-Type и т.д.) — не роняем
-    // загрузку, просто сохраняем исходный буфер без сжатия.
-    console.error('[upload] image compression failed, storing original:', e.message);
-    return { buffer, mime };
+  const img = sharp(buffer, { failOn: 'error', limitInputPixels: 30_000_000,
+    animated: mime === 'image/gif' }).rotate();
+  const meta = await img.metadata();
+  const format = { 'image/jpeg':'jpeg','image/png':'png','image/webp':'webp','image/gif':'gif' }[mime];
+  if (!format || meta.format !== format) throw new Error('invalid_image');
+  if (format === 'gif') {
+    if ((meta.width || 0) * (meta.height || 0) > 30_000_000) throw new Error('invalid_image');
+    return { buffer: await img.gif().toBuffer(), mime };
   }
+  const needsResize = meta.width > MAX_DIMENSION || meta.height > MAX_DIMENSION;
+  const resized = needsResize
+    ? img.resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: 'inside', withoutEnlargement: true })
+    : img;
+
+  if (mime === 'image/png') {
+    // PNG чаще всего используется для аватарок/скриншотов с прозрачностью — сохраняем
+    // формат (чтобы не потерять альфа-канал), но всё равно ужимаем компрессией.
+    const out = await resized.png({ compressionLevel: 8 }).toBuffer();
+    return { buffer: out, mime: 'image/png' };
+  }
+  if (mime === 'image/webp') {
+    const out = await resized.webp({ quality: WEBP_QUALITY }).toBuffer();
+    return { buffer: out, mime: 'image/webp' };
+  }
+  // JPEG и всё остальное — перекодируем в JPEG с разумным качеством, это даёт
+  // наибольший выигрыш в размере для обычных фотографий с телефона.
+  const out = await resized.jpeg({ quality: JPEG_QUALITY, mozjpeg: true }).toBuffer();
+  return { buffer: out, mime: 'image/jpeg' };
+
 }
 
 // ВАЖНО: файлы больше НЕ пишутся на диск контейнера. Render Free (и подобные
@@ -95,7 +91,11 @@ router.post('/image', requireAuth, (req, res) => {
     }
     if (!req.file) return res.status(400).json({ error: 'no_file' });
 
-    const { buffer: compressedBuffer, mime: finalMime } = await compressImage(req.file.buffer, req.file.mimetype);
+    let compressed;
+    try { compressed = await compressImage(req.file.buffer, req.file.mimetype); }
+    catch { return res.status(400).json({ error: 'invalid_image' }); }
+    const { buffer: compressedBuffer, mime: finalMime } = compressed;
+    const privateRp = req.query.scope === 'rp';
 
     // Расширение — только из проверенного/итогового MIME-типа, не из имени файла
     // клиента (защита от подделки расширения через originalname).
@@ -104,11 +104,11 @@ router.post('/image', requireAuth, (req, res) => {
 
     try {
       const { rows } = await query(
-        `INSERT INTO uploads (owner_id, filename, mime_type, data) VALUES ($1, $2, $3, $4) RETURNING id`,
-        [req.user.uid, filename, finalMime, compressedBuffer]
+        `INSERT INTO uploads (owner_id, filename, mime_type, data, private_rp) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        [req.user.uid, filename, finalMime, compressedBuffer, privateRp]
       );
       const id = rows[0].id;
-      const publicUrl = `/api/upload/${id}${ext}`;
+      const publicUrl = `/api/${privateRp ? 'rp/media' : 'upload'}/${id}${ext}`;
       return res.json({ url: publicUrl });
     } catch (e) {
       console.error('[upload] failed to store file in db:', e);
@@ -170,7 +170,7 @@ async function getFile(req, res) {
   if (!Number.isFinite(id)) return res.status(400).json({ error: 'invalid_id' });
 
   try {
-    const { rows } = await query('SELECT mime_type, data FROM uploads WHERE id = $1', [id]);
+    const { rows } = await query('SELECT mime_type, data FROM uploads WHERE id = $1 AND private_rp IS NOT TRUE', [id]);
     if (rows.length === 0 || !rows[0].data) return res.status(404).json({ error: 'not_found' });
 
     res.setHeader('Content-Type', rows[0].mime_type);

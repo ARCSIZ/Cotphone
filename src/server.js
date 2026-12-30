@@ -13,12 +13,20 @@ const app = express();
 const server = http.createServer(app);
 
 // ── Базовые middleware ──────────────────────────────────────────
-app.use(cors({ origin: true, credentials: false }));
+const frontendOrigins = new Set(String(process.env.ALLOWED_ORIGINS || process.env.MINI_APP_URL || '')
+  .split(',').map(value => value.trim()).filter(Boolean).map(value => new URL(value).origin));
+if (process.env.NODE_ENV === 'development') {
+  frontendOrigins.add('http://localhost:8080');
+  frontendOrigins.add('http://127.0.0.1:8080');
+}
+app.use(cors({ origin: (origin, done) => done(null, !origin || frontendOrigins.has(origin)), credentials: false }));
 // Лимит на JSON body. Файлы (аватарки/фото) сюда больше не попадают — они идут
 // через multipart POST /api/upload/image со своим лимитом в 8MB (см. routes/upload.js).
 // Здесь остаются только обычные текстовые поля (сообщения чата, анкеты, переводы и т.д.),
 // поэтому лимит можно держать заметно меньше, чем раньше — это же не даёт протащить
 // огромный файл в обход multer-лимита через какое-нибудь JSON-поле.
+app.disable('x-powered-by');
+app.set('query parser', 'simple');
 app.use(express.json({ limit: '256kb' }));
 
 // ВАЖНО: файлы больше НЕ раздаются со статического диска (express.static на папке
@@ -28,7 +36,16 @@ app.use(express.json({ limit: '256kb' }));
 // которая переживает редеплои так же, как и остальные данные приложения.
 
 // ── Health check (Render использует это, чтобы понять, что сервис жив) ──
-app.get('/health', (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
+let schemaReady = false;
+app.get('/health', async (req, res) => {
+  try {
+    if (!schemaReady) return res.status(503).json({ ok: false });
+    await require('./db/pool').pool.query({ text: 'SELECT 1', query_timeout: 2500 });
+    return res.json({ ok: true, time: new Date().toISOString() });
+  } catch {
+    return res.status(503).json({ ok: false });
+  }
+});
 app.get('/', (req, res) => res.json({ ok: true, service: 'usa-gov-suite-backend' }));
 
 // Все /api-ответы — живые данные (ленты, сообщения, счётчики). Запрещаем любое
@@ -52,7 +69,7 @@ const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 // Каждое приложение телефона (iframe) входит само — это ~10 запросов на одно открытие,
 // поэтому лимит щедрый: он защищает от перебора, а не от обычных перезаходов.
 app.use('/api/auth', rateLimit({ windowMs: 60 * 1000, max: 200, keyPrefix: 'auth' }));
-for (const prefix of ['/api/wallet', '/api/trading', '/api/treasury', '/api/darknet', '/api/business', '/api/factions', '/api/crime-factions', '/api/promo', '/api/mail', '/api/inventory', '/api/dn']) {
+for (const prefix of ['/api/wallet', '/api/treasury', '/api/darknet', '/api/business', '/api/factions', '/api/crime-factions', '/api/promo', '/api/mail', '/api/inventory', '/api/dn']) {
   app.use(prefix, rateLimit({ windowMs: 60 * 1000, max: 60, keyPrefix: 'money' + prefix, methods: WRITE_METHODS }));
 }
 // Общий лимит на остальные изменяющие запросы. /api/server (Lua-бот Roblox)
@@ -102,6 +119,8 @@ app.use('/api/treasury', require('./routes/treasury'));
 app.use('/api/darknet', personaScope('strict'), require('./routes/darknet'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/server', require('./routes/serverApi'));
+const rp = require('./routes/rp');
+app.use('/api/rp', rp.router);
 app.use('/api/phone', personaScope('soft'), require('./routes/phone'));
 app.use('/api/promo', require('./routes/promo'));
 app.use('/api/mail', personaScope('strict'), require('./routes/mail'));
@@ -114,7 +133,10 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 
 // ── Обработка ошибок ─────────────────────────────────────────────
 app.use((err, req, res, next) => {
-  console.error('[server] unhandled error:', err);
+  if (err.type === 'entity.parse.failed' || err.type === 'entity.too.large') {
+    return res.status(err.status).json({ error: 'invalid_request_body' });
+  }
+  console.error('[server] unhandled error:', err.message);
   res.status(500).json({ error: 'server_error' });
 });
 
@@ -123,10 +145,10 @@ const PORT = process.env.PORT || 3000;
 async function start() {
   try {
     await initSchema();
+    schemaReady = true;
   } catch (e) {
     console.error('[server] failed to init schema:', e);
-    // Продолжаем запуск — health check должен отвечать даже если БД временно недоступна,
-    // чтобы Render не считал деплой мёртвым во время ожидания подключения к БД.
+    throw e;
   }
   try {
     await require('./adminIds').syncTechAdmins();
@@ -147,28 +169,6 @@ async function start() {
   attachWebSocketServer(server);
   console.log('[server] websocket server attached at /ws');
 
-  // Самопинг раз в 4 минуты (Render Free засыпает после ~15 минут БЕЗ ВХОДЯЩИХ
-  // HTTP-запросов — это отдельно от долгоживущих исходящих соединений вроде
-  // long-polling бота или Binance WS, которые сами по себе сон не предотвращают).
-  // Без этого при отсутствии игроков сайт засыпает, и вместе с процессом
-  // останавливаются вообще все таймеры — включая живые курсы криптовалют
-  // (cryptoPrices.js), веб-сокет с Binance, и таймер зарплат
-  // фракций. Первый запрос после сна поднимает процесс заново (30-50с), но
-  // дальше самопинг не даёт снова заснуть, пока хостинг не перезапустят.
-  // RENDER_EXTERNAL_URL — переменная, которую Render сам прописывает в
-  // окружении сервиса; если её нет (локальный запуск, другой хостинг без
-  // сна) — самопинг просто не запускается, он не нужен.
-  const selfUrl = process.env.RENDER_EXTERNAL_URL || process.env.SELF_PING_URL;
-  if (selfUrl) {
-    const pingUrl = selfUrl.replace(/\/+$/, '') + '/health';
-    setInterval(() => {
-      fetch(pingUrl).catch((e) => console.warn('[server] self-ping failed:', e.message));
-    }, 4 * 60 * 1000);
-    console.log('[server] self-ping enabled →', pingUrl);
-  } else {
-    console.log('[server] self-ping disabled (no RENDER_EXTERNAL_URL/SELF_PING_URL set)');
-  }
-
   // Таймер выплаты зарплат фракций: каждые 15 минут проверяет, у кого созрела зп,
   // и выплачивает её из казны (см. factionPayroll.js). Также выплаты запускаются
   // сразу после каждого пополнения казны.
@@ -179,6 +179,7 @@ async function start() {
   // Запускаем бота (long polling) — он слушает /start и присылает кнопку
   // для открытия Mini App. Не блокирует остальной сервер.
   startBotPolling();
+  rp.startNotices();
 
   // Автобэкап всей БД (включая файлы/фото из uploads.data) в личку тех-админа
   // (ADMIN_TG_ID) через бота: один раз сразу при старте сервера, и затем
@@ -186,6 +187,6 @@ async function start() {
   require('./dbBackup').startDbBackupTimer();
 }
 
-start();
+start().catch(() => process.exit(1));
 
 module.exports = { app, server };

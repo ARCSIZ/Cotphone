@@ -112,7 +112,7 @@ async function setPresence(userId, online) {
 
 function attachWebSocketServer(server) {
   const { WebSocketServer } = require('ws');
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
 
   // ── Heartbeat (ping/pong) ───────────────────────────────────────
   // Без этого "полумёртвые" соединения (TCP тихо оборван мобильной сетью/NAT,
@@ -139,6 +139,10 @@ function attachWebSocketServer(server) {
   wss.on('connection', (ws) => {
     let userId = null;
     let authenticated = false;
+    let authenticating = false;
+    const authDeadline = setTimeout(() => { if (!authenticated) ws.terminate(); }, 10000);
+    ws.once('close', () => clearTimeout(authDeadline));
+    ws.on('error', () => ws.terminate());
 
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
@@ -152,7 +156,10 @@ function attachWebSocketServer(server) {
       }
 
 
+      if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'auth') {
+        if (authenticated || authenticating) return;
+        authenticating = true;
         try {
           const decoded = jwt.verify(msg.token, JWT_SECRET);
           // Токен живёт до 30 дней и несёт только снимок бан-статуса на момент выдачи.
@@ -161,7 +168,7 @@ function attachWebSocketServer(server) {
           // игрок с ещё не истёкшим токеном мог продолжать подключаться по WebSocket
           // и писать сообщения в обход бана, пока не перевыпустится JWT.
           const { rows } = await query('SELECT is_banned FROM users WHERE id = $1', [decoded.uid]);
-          if (rows.length && rows[0].is_banned) {
+          if (!rows.length || rows[0].is_banned) {
             ws.send(JSON.stringify({ type: 'auth_error', reason: 'banned' }));
             ws.close();
             return;
@@ -174,7 +181,10 @@ function attachWebSocketServer(server) {
             const active = await require('../personas').resolveActive(decoded.uid);
             if (active.personaUserId) userId = active.personaUserId;
           } catch (e) { console.error('[ws] persona resolve failed:', e.message); }
+          if (ws.readyState !== 1) return;
+          ws.accountId = decoded.uid;
           authenticated = true;
+          clearTimeout(authDeadline);
           if (msg.client === 'phone') {
             ws.isPhone = true;
             if (!phoneConnections.has(userId)) phoneConnections.set(userId, new Set());
@@ -197,12 +207,22 @@ function attachWebSocketServer(server) {
 
       // typing/stop_typing/read все требуют членства в чате — иначе можно было бы
       // разослать "печатает"/подделать read-события в чужой чат, просто зная его id.
-      if ((msg.type === 'typing' || msg.type === 'stop_typing' || msg.type === 'read') && msg.chatId) {
-        const membership = await query(
-          'SELECT chat_id AS id FROM tg_chat_members WHERE chat_id = $1 AND user_id = $2',
-          [msg.chatId, userId]
-        );
-        if (membership.rows.length === 0) return;
+      if (['typing', 'stop_typing', 'read'].includes(msg.type)) {
+        const chatId = String(msg.chatId || '');
+        if (!/^[1-9]\d{0,14}$/.test(chatId)) return;
+        msg.chatId = Number(chatId);
+        try {
+          const membership = await query(
+            `SELECT m.chat_id FROM tg_chat_members m
+             JOIN users a ON a.id=$3 AND a.is_banned=false
+             WHERE m.chat_id=$1 AND m.user_id=$2`,
+            [msg.chatId, userId, ws.accountId]
+          );
+          if (!membership.rows.length) return;
+        } catch (err) {
+          console.error('[ws] membership check failed:', err.message);
+          return;
+        }
       }
 
       if (msg.type === 'typing' && msg.chatId) {

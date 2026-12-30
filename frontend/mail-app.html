@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<script src="api-config.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Почта</title>
@@ -103,7 +104,7 @@ html,body{ height:100%; overflow:hidden; background:var(--bg); color:var(--text)
 (function(){
   'use strict';
   const P = window.parent;
-  const API = (P.PhoneSettings && P.PhoneSettings.API_BASE) || 'https://cotphone.fly.dev';
+  const API = (P.PhoneSettings && P.PhoneSettings.API_BASE) || window.CotphoneApiBase;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
   const token = () => { try { return P.PhoneAuth && P.PhoneAuth.token; } catch (e) { return null; } };

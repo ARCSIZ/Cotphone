@@ -1,84 +1,34 @@
-/**
- * Иерархия ролей администрации.
- *
- * Роли (от старшей к младшей): tech_admin > owner > admin > user
- *
- * ─── Кто кому может выдавать роли ───────────────────────────────
- *  - tech_admin может выдать/забрать роль "owner" (владелец) любому пользователю.
- *  - tech_admin может выдать/забрать роль "admin" любому пользователю.
- *  - owner может выдать/забрать роль "admin" любому пользователю.
- *  - Роль "tech_admin" вообще нельзя выдать/забрать через админку — она жёстко
- *    прошита за конкретным tg_id (см. ADMIN_TG_ID в routes/auth.js) и
- *    восстанавливается автоматически при каждом логине этого аккаунта.
- *  - admin не может управлять ролями вообще.
- *
- * ─── Права по ролям (в точности как в ТЗ) ───────────────────────
- *  tech_admin: забирать/выдавать деньги, банить/разбанить, удалять чужого
- *              персонажа, выдавать/забирать owner, выдавать/забирать admin,
- *              выдавать/забирать роль президента.
- *  owner:      забирать/выдавать деньги, банить/разбанить, удалять чужого
- *              персонажа, выдавать/забирать admin, выдавать/забирать роль
- *              президента.
- *  admin:      удалять персонажа игроку. Деньгами НЕ управляет — эта операция
- *              слишком чувствительна (баланс кошелька/казны), доступна только
- *              owner и tech_admin.
- */
+const ROLE_RANK = Object.freeze({
+  user: 0, reviewer: 1, admin: 2, economy: 3, curator: 4,
+  supervisor: 5, owner: 6, tech_admin: 7,
+});
 
-const ROLE_RANK = { user: 0, admin: 1, owner: 2, tech_admin: 3 };
-
-function isStaff(role) {
-  return ROLE_RANK[role] > 0;
+function atLeast(role, minimum) {
+  return Object.hasOwn(ROLE_RANK, role) && ROLE_RANK[role] >= ROLE_RANK[minimum];
 }
 
-// Управление деньгами игроков (выдать/забрать баланс кошелька) — намеренно
-// НЕ доступно обычному admin, только owner и tech_admin.
-function canManageMoney(role) {
-  return role === 'tech_admin' || role === 'owner';
+const isStaff = (role) => atLeast(role, 'reviewer');
+const canManageMoney = (role) => atLeast(role, 'economy');
+const canDeleteCharacter = (role) => atLeast(role, 'curator');
+const canBan = canDeleteCharacter;
+const canManageRoles = (role) => atLeast(role, 'supervisor');
+const canManagePresident = canManageRoles;
+
+function canGrantRole(actor, target) {
+  return canManageRoles(actor) && isStaff(target) && ROLE_RANK[actor] > ROLE_RANK[target];
 }
 
-function canDeleteCharacter(role) {
-  return role === 'tech_admin' || role === 'owner' || role === 'admin';
+function assignableRoles(actor) {
+  return Object.keys(ROLE_RANK).filter((role) => canGrantRole(actor, role));
 }
 
-function canBan(role) {
-  return role === 'tech_admin' || role === 'owner';
-}
-
-// Может ли actorRole выдавать/забирать игровую должность "президент"
-// (users.is_president). Отдельная от staff-иерархии игровая роль, но право
-// назначать её — только у owner и tech_admin, как и управление деньгами.
-function canManagePresident(role) {
-  return role === 'tech_admin' || role === 'owner';
-}
-
-// Может ли actorRole выдать/забрать конкретную roleToChange у кого-то.
-function canGrantRole(actorRole, roleToChange) {
-  if (roleToChange === 'tech_admin') return false; // никогда через админку
-  if (actorRole === 'tech_admin') return roleToChange === 'owner' || roleToChange === 'admin';
-  if (actorRole === 'owner') return roleToChange === 'admin';
-  return false;
-}
-
-// Может ли actorRole вообще видеть/использовать раздел управления ролями
-function canManageRoles(role) {
-  return role === 'tech_admin' || role === 'owner';
-}
-
-// Список ролей, которые actorRole может назначать (для UI-подсказок)
-function assignableRoles(actorRole) {
-  if (actorRole === 'tech_admin') return ['owner', 'admin'];
-  if (actorRole === 'owner') return ['admin'];
-  return [];
+function requireRank(minimum) {
+  return (req, res, next) => atLeast(req.user.role, minimum)
+    ? next()
+    : res.status(403).json({ error: 'insufficient_role' });
 }
 
 module.exports = {
-  ROLE_RANK,
-  isStaff,
-  canManageMoney,
-  canDeleteCharacter,
-  canBan,
-  canGrantRole,
-  canManageRoles,
-  canManagePresident,
-  assignableRoles,
+  ROLE_RANK, atLeast, isStaff, requireRank, canManageMoney, canDeleteCharacter, canBan,
+  canGrantRole, canManageRoles, canManagePresident, assignableRoles,
 };

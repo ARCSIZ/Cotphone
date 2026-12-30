@@ -187,7 +187,7 @@ function create(tgCall) {
   }
   async function staffOnly(chatId, tgId) {
     const u = await userByTg(tgId);
-    if (!u || !(isStaff(u.role) || u.is_admin)) { await send(chatId, 'Команда доступна только администрации.'); return null; }
+    if (!u || !isStaff(u.role)) { await send(chatId, 'Команда доступна только администрации.'); return null; }
     return u;
   }
   async function queue(chatId, tgId) {
@@ -303,7 +303,7 @@ function create(tgCall) {
     await tgCall('setMyCommands', { commands: PLAYER_COMMANDS, scope: { type: 'default' } });
     const { rows } = await query(`SELECT tg_id, role, is_admin FROM users WHERE (role <> 'user' OR is_admin) AND tg_id > 0 AND owner_user_id IS NULL`);
     for (const r of rows) {
-      if (!(isStaff(r.role) || r.is_admin)) continue;
+      if (!isStaff(r.role)) continue;
       await tgCall('setMyCommands', { commands: STAFF_COMMANDS, scope: { type: 'chat', chat_id: Number(r.tg_id) } }).catch(() => {});
     }
   }

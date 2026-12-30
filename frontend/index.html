@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<script src="api-config.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Vaultic — iOS Demo</title>
@@ -294,7 +295,7 @@ body{
    скриптом в <head>, ещё до рендера остального DOM), пока идёт первая проверка
    режима тех. работ — без него был бы короткий "мигающий" показ рабочего стола
    до появления оверлея тех. работ. Скрывается сразу, как только известен
-   результат (см. inline-скрипт ниже и checkMaintenanceMode в main.js). */
+   результат (см. inline-скрипт ниже и checkMaintenanceMode в index.js). */
 #precheckOverlay{
   position:fixed; inset:0; z-index:9999;
   background:#050505;
@@ -856,7 +857,17 @@ body{
           </div>
           <div class="app-label">Business</div>
         </div>
-        <div class="app-slot" id="mailSlot" style="transform:translate(190px, 208px);">
+        <div class="app-slot" id="adsSlot">
+  <button class="app-icon" type="button" style="background:linear-gradient(145deg,#2e61ab,#1c294a);border:0" onclick="openApp('ads')" aria-label="Объявления">
+  <svg viewBox="0 0 24 24" width="33" height="33" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round"><path d="M5 6h14v12H5zM8 10h8m-8 4h6"/></svg>
+  </button><div class="app-label">Объявления</div>
+</div>
+<div class="app-slot" id="eventsSlot">
+  <button class="app-icon" type="button" style="background:linear-gradient(145deg,#2e61ab,#1c294a);border:0" onclick="openApp('events')" aria-label="Афиша">
+  <svg viewBox="0 0 24 24" width="33" height="33" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round"><path d="M5 7h14v13H5zM5 11h14M9 4v5m6-5v5"/></svg>
+  </button><div class="app-label">Афиша</div>
+</div>
+<div class="app-slot" id="mailSlot" style="transform:translate(190px, 208px);">
           <div class="app-icon" style="background:linear-gradient(180deg,#2fb4ff 0%,#0a6cff 100%);" onclick="openApp('mail')">
             <svg width="34" height="34" viewBox="0 0 24 24" fill="none"><rect x="2.8" y="5.5" width="18.4" height="13" rx="2.4" fill="#fff"/><path d="M3.6 7l8.4 6.3L20.4 7" stroke="#1a7bff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </div>
@@ -1001,6 +1012,14 @@ body{
     </div>
 
     
+    <div class="app-container" id="adsContainer">
+      <iframe data-src="rp-app.html?view=ads" id="adsFrame" title="Объявления"></iframe>
+      <div class="app-close-hint" data-generic-close="ads"></div>
+    </div>
+    <div class="app-container" id="eventsContainer">
+      <iframe data-src="rp-app.html?view=events" id="eventsFrame" title="Афиша"></iframe>
+      <div class="app-close-hint" data-generic-close="events"></div>
+    </div>
     <div class="app-container" id="mailContainer">
       <iframe data-src="mail-app.html" id="mailFrame"></iframe>
       <div class="app-close-hint" data-generic-close="mail"></div>
@@ -1090,7 +1109,8 @@ body{
 </div>
 
 <script src="phone-settings.js"></script>
-<script src="main.js"></script>
+<script src="app-shared.js"></script>
+<script src="index.js"></script>
 <script src="phone-ui.js"></script>
 <script src="phone-grid.js"></script>
 <script src="phone-notifications.js"></script>

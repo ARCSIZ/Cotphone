@@ -1,12 +1,18 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<script src="api-config.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0B0B0C">
 <title>USA.gov — Реестр персонажей</title>
 <style>
+.fx-wrap.rp-section{padding-bottom:0}.rp-section iframe{display:block;width:100%;height:calc(100dvh - 145px);border:0;background:var(--bg)}
+.birth-fields{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px}
+.birth-fields label{color:var(--text-dim);font-size:13px}
+.birth-fields input{display:block;width:100%;padding:10px 8px;border-radius:10px;border:1px solid var(--line-strong);background:var(--surface);color:white;font:inherit;font-size:18px}
+
 
 :root{
   --bg:#0B0B0C;
@@ -666,6 +672,12 @@ input:focus, textarea:focus, select:focus{ outline:none; box-shadow:none; }
     </div>
     <svg class="char-slot-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>
+  <button type="button" class="char-slot-card" id="transportMenuBtn" style="margin-bottom:8px">
+    <div class="char-slot-photo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m4 11 2-6h12l2 6M3 11h18v7H3zM6 18v2m12-2v2M6 14h2m8 0h2" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></div>
+    <div class="char-slot-info"><div class="char-slot-name">Регистрация авто</div><div class="char-slot-status">Мои машины · автомастерская</div></div>
+    <span class="char-slot-chevron" aria-hidden="true">›</span>
+  </button>
+  <button type="button" class="char-slot-card" id="orgMenuBtn" style="margin-bottom:8px"><div class="char-slot-photo" aria-hidden="true">⇄</div><div class="char-slot-info"><div class="char-slot-name">Организации</div><div class="char-slot-status">Передача владения · счета</div></div><span class="char-slot-chevron" aria-hidden="true">›</span></button>
   <button type="button" class="char-slot-card" id="licensesMenuBtn" style="margin-bottom:8px;">
     <div class="char-slot-photo">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 12l2 2 4-4M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
@@ -875,6 +887,12 @@ input:focus, textarea:focus, select:focus{ outline:none; box-shadow:none; }
   </div>
 </div>
 
+<section class="screen" id="screen-register">
+  <div class="fx-wrap rp-section">
+    <div class="fx-topbar"><button type="button" id="registryBack" class="fx-back" aria-label="Назад">‹</button><h2 class="fx-title" id="registryTitle"></h2></div>
+    <iframe id="registryFrame" title="Реестр USA.gov"></iframe>
+  </div>
+</section>
 <div class="screen" id="screen-licenses">
   <div class="fx-wrap">
     <div class="fx-topbar">
@@ -896,7 +914,9 @@ input:focus, textarea:focus, select:focus{ outline:none; box-shadow:none; }
 
 <div class="toast" id="toast"></div>
 
-<script src="main.js"></script>
+<script src="app-shared.js"></script>
+<script src="usa-gov-character-app.js"></script>
+<script src="rp-links.js"></script>
 
 <div class="banned-overlay hidden" id="bannedOverlay">
   <div class="banned-icon">

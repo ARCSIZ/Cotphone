@@ -48,12 +48,14 @@ async function requireAuth(req, res, next) {
   req.user.accountId = decoded.uid;
   try {
     const { rows } = await query('SELECT is_banned, ban_reason, role, is_admin, tg_id FROM users WHERE id = $1', [decoded.uid]);
-    if (rows.length && rows[0].is_banned) {
+    if (!rows.length) return res.status(401).json({ error: 'unknown_account' });
+    req.user.role = rows[0].role;
+    if (rows[0].is_banned) {
       return res.status(403).json({ error: 'banned', reason: rows[0].ban_reason || null });
     }
     // Обязательная подписка на канал/группу проекта (src/subscription.js).
     // Сотрудники не проверяются; /api/phone/subscription — сама перепроверка.
-    if (rows.length && !req.subscriptionChecked && !(rows[0].is_admin || (rows[0].role && rows[0].role !== 'user'))
+    if (!req.subscriptionChecked && !isStaff(rows[0].role)
         && !String(req.originalUrl || '').startsWith('/api/phone/subscription')) {
       const sub = await require('../subscription').check(rows[0].tg_id);
       if (!sub.ok) return res.status(403).json({ error: 'subscription_required', missing: sub.missing });
@@ -98,8 +100,8 @@ async function requireAuth(req, res, next) {
 async function requireAdmin(req, res, next) {
   if (!req.user) return res.status(403).json({ error: 'admin_only' });
   try {
-    const { rows } = await query('SELECT role, is_admin, is_banned FROM users WHERE id = $1', [req.user.uid]);
-    if (rows.length === 0 || rows[0].is_banned || !(isStaff(rows[0].role) || rows[0].is_admin)) {
+    const { rows } = await query('SELECT role, is_admin, is_banned FROM users WHERE id = $1', [req.user.accountId || req.user.uid]);
+    if (rows.length === 0 || rows[0].is_banned || !isStaff(rows[0].role)) {
       return res.status(403).json({ error: 'admin_only' });
     }
     // Прокидываем актуальную роль дальше по цепочке роутов, чтобы не делать

@@ -32,7 +32,7 @@ const DEFAULT_STATE = {
 
 /** Может ли роль пользоваться сайтом во время тех. работ (полный доступ). */
 function isExemptFromMaintenance(role) {
-  return role === 'tech_admin' || role === 'owner';
+  return require('./roles').canManageRoles(role);
 }
 
 /** Читает текущее состояние режима тех. работ. Никогда не бросает — при ошибке считает, что режим выключен. */

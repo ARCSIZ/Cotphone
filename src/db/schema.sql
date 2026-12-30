@@ -485,7 +485,6 @@ CREATE INDEX IF NOT EXISTS idx_faction_members_user ON faction_members(user_id);
 -- Игрок не может состоять в двух фракциях одновременно (страховка на уровне
 -- БД от гонок — код тоже проверяет это заранее, но индекс закрывает случай,
 -- когда два запроса проскакивают проверки параллельно).
-CREATE UNIQUE INDEX IF NOT EXISTS idx_faction_members_one_per_user ON faction_members(user_id);
 
 -- Приглашения в фракцию. status: 'pending' | 'accepted' | 'declined'.
 -- Частичный уникальный индекс запрещает два активных приглашения одной
@@ -613,7 +612,6 @@ CREATE TABLE IF NOT EXISTS businesses (
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_businesses_name_live ON businesses(lower(name)) WHERE status IN ('pending', 'approved');
-CREATE UNIQUE INDEX IF NOT EXISTS idx_businesses_owner_live ON businesses(owner_id) WHERE status IN ('pending', 'approved');
 CREATE INDEX IF NOT EXISTS idx_businesses_status ON businesses(status);
 
 -- Сотрудники бизнеса. role: 'owner' | 'member'.
@@ -632,7 +630,6 @@ CREATE TABLE IF NOT EXISTS business_members (
 );
 CREATE INDEX IF NOT EXISTS idx_business_members_user ON business_members(user_id);
 -- Игрок не может состоять более чем в одном бизнесе одновременно.
-CREATE UNIQUE INDEX IF NOT EXISTS idx_business_members_one_per_user ON business_members(user_id);
 
 -- Приглашения в бизнес. status: 'pending' | 'accepted' | 'declined'.
 CREATE TABLE IF NOT EXISTS business_invites (
@@ -801,9 +798,6 @@ CREATE INDEX IF NOT EXISTS idx_gov_licenses_status ON gov_licenses(status, submi
 -- У одного персонажа не может быть двух одновременно "живых" (pending/approved)
 -- заявок одного и того же типа лицензии — иначе он мог бы наплодить дубликаты
 -- заявок, пока предыдущая ещё рассматривается или уже одобрена.
-CREATE UNIQUE INDEX IF NOT EXISTS idx_gov_licenses_active_unique
-  ON gov_licenses(character_id, license_type)
-  WHERE status IN ('pending', 'approved');
 
 
 -- ═══════════════════════════════════════════════════════════════
@@ -1101,3 +1095,83 @@ CREATE TABLE IF NOT EXISTS bot_sessions (
   data       JSONB NOT NULL DEFAULT '{}'::jsonb,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS rp_posts (
+  id BIGSERIAL PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('sale','service','job','event')),
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  details JSONB NOT NULL DEFAULT '{}',
+  author_id BIGINT NOT NULL REFERENCES users(id),
+  org_kind TEXT CHECK (org_kind IN ('business','faction')),
+  org_id BIGINT,
+  starts_at TIMESTAMPTZ,
+  ends_at TIMESTAMPTZ,
+  event_id BIGINT REFERENCES rp_posts(id),
+  closed_at TIMESTAMPTZ,
+  hidden_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_rp_posts_feed ON rp_posts(kind, created_at DESC) WHERE hidden_at IS NULL AND closed_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS rp_event_participants (
+  event_id BIGINT NOT NULL REFERENCES rp_posts(id),
+  persona_id BIGINT NOT NULL REFERENCES users(id),
+  attending BOOLEAN NOT NULL DEFAULT FALSE,
+  remind BOOLEAN NOT NULL DEFAULT FALSE,
+  reminded_at TIMESTAMPTZ,
+  PRIMARY KEY(event_id, persona_id)
+);
+
+CREATE TABLE IF NOT EXISTS rp_requests (
+  id BIGSERIAL PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('vehicle','workshop','license','equipment')),
+  character_id BIGINT NOT NULL REFERENCES gov_applications(id),
+  vehicle_id BIGINT REFERENCES rp_requests(id),
+  payload JSONB NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','revoked')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  reviewed_by BIGINT REFERENCES users(id),
+  reviewed_at TIMESTAMPTZ,
+  reason TEXT
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_rp_vehicle_plate
+  ON rp_requests ((payload->>'plate')) WHERE kind = 'vehicle' AND status IN ('pending','approved');
+
+CREATE INDEX IF NOT EXISTS idx_rp_requests_character ON rp_requests(character_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS rp_org_transfers (
+  id BIGSERIAL PRIMARY KEY,
+  org_kind TEXT NOT NULL CHECK (org_kind IN ('business','faction','crime_faction','crime_business')),
+  org_id BIGINT NOT NULL,
+  sender_id BIGINT NOT NULL REFERENCES users(id),
+  recipient_id BIGINT NOT NULL REFERENCES users(id),
+  state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','accepted','declined','cancelled')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_rp_org_open_transfer ON rp_org_transfers(org_kind,org_id) WHERE state = 'pending';
+
+CREATE TABLE IF NOT EXISTS rp_event_notices (
+  id BIGSERIAL PRIMARY KEY,
+  persona_id BIGINT NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  body TEXT NOT NULL
+);
+
+ALTER TABLE uploads ADD COLUMN IF NOT EXISTS private_rp BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS rp_invoices (
+  id BIGSERIAL PRIMARY KEY,
+  business_id BIGINT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  issuer_id BIGINT NOT NULL REFERENCES users(id),
+  payer_id BIGINT NOT NULL REFERENCES users(id),
+  amount NUMERIC(18,2) NOT NULL CHECK (amount > 0),
+  purpose TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','paid','declined','cancelled')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_rp_invoices_payer ON rp_invoices(payer_id,id DESC);
+CREATE INDEX IF NOT EXISTS idx_rp_invoices_issuer ON rp_invoices(issuer_id,id DESC);

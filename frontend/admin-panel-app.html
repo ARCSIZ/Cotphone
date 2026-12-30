@@ -1,11 +1,14 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<script src="api-config.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Админ — USA.gov</title>
 <style>
+.rp-frame{border:0;width:100%;height:calc(100dvh - 85px)}
+[hidden]{display:none!important}
 
 :root{
   --bg:#0B0B0C;
@@ -498,6 +501,8 @@ button{ cursor:pointer; }
       <svg viewBox="0 0 24 24" fill="none"><path d="M12 2a5 5 0 015 5v3H7V7a5 5 0 015-5zM5 10h14l1 10a2 2 0 01-2 2H6a2 2 0 01-2-2l1-10z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
       Даркнет
     </button>
+    <button type="button" class="side-menu-item" data-view="review">Реестры USA.gov</button>
+    <button type="button" class="side-menu-item" data-view="stats">Моя статистика</button>
     <button class="side-menu-item" data-view="log" id="menuLogBtn">
       <svg viewBox="0 0 24 24" fill="none"><path d="M12 8v4l3 3M22 12a10 10 0 11-20 0 10 10 0 0120 0z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
       Журнал действий
@@ -509,6 +514,8 @@ button{ cursor:pointer; }
   </div>
 </div>
 
+<div class="view wrap" id="view-review" style="display:none"><iframe class="rp-frame" title="Заявки USA.gov"></iframe></div>
+<div class="view wrap" id="view-stats" style="display:none"><iframe class="rp-frame" title="Моя статистика"></iframe></div>
 <div class="view" id="view-applications">
   <div class="wrap">
     <div class="hero-title">Заявки<br>на рассмотрении</div>
@@ -869,7 +876,9 @@ button{ cursor:pointer; }
   <div id="myStatsContent" style="margin-top:8px;"></div>
 </div>
 
-<script src="main.js"></script>
+<script src="app-shared.js"></script>
+<script src="admin-panel-app.js"></script>
 <script src="admin-extra.js"></script>
+<script src="rp-links.js"></script>
 </body>
 </html>
